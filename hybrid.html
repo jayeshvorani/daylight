@@ -1,0 +1,2436 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sun wallpaper: hybrid</title>
+    <link rel="stylesheet" href="shared/base.css?v=54" />
+    <style>
+      #sky {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .head {
+        position: fixed;
+        left: 56px;
+        top: 78px;
+        text-shadow: 0 1px 20px rgba(0, 0, 0, 0.25);
+      }
+      .head .where {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+      }
+      .head .city {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+      .head .tz {
+        font-size: 12px;
+        color: var(--ink-3);
+        font-weight: 600;
+        letter-spacing: 0.06em;
+      }
+      .head .clock {
+        font-size: 100px;
+        font-weight: 200;
+        letter-spacing: -0.045em;
+        line-height: 0.95;
+        margin: 8px 0 10px -5px;
+      }
+      .head .phase {
+        font-size: 17px;
+        font-weight: 500;
+      }
+      .head .phase small {
+        color: var(--ink-2);
+        font-weight: 400;
+        font-size: 15px;
+      }
+      .head .date {
+        font-size: 15px;
+        color: var(--ink-2);
+        margin-top: 6px;
+      }
+      .travel {
+        display: inline-block;
+        margin-left: 8px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #ffd28a;
+      }
+
+      /* Globe with the year ring, top right */
+      #globe {
+        position: fixed;
+        width: 360px;
+        height: 360px;
+        cursor: grab;
+      }
+      #globe:active {
+        cursor: grabbing;
+      }
+      .globe-key {
+        position: fixed;
+        pointer-events: none;
+      }
+      .globe-key .kp {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        align-items: flex-start;
+        padding: 8px 12px;
+        border-radius: 11px;
+        background: rgba(8, 12, 28, 0.42);
+        border: 1px solid var(--line);
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        font-size: 11px;
+        color: var(--ink-2);
+        white-space: nowrap;
+      }
+      .globe-key b {
+        display: inline-block;
+        width: 12px;
+        height: 2px;
+        border-radius: 1px;
+        margin: 0 5px 2px 0;
+        vertical-align: middle;
+      }
+      .globe-key i {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        transform: rotate(45deg);
+        margin: 0 5px 1px 0;
+        vertical-align: middle;
+      }
+      .globe-key .eq {
+        border: 1px solid #fff;
+      }
+      .globe-key .so {
+        background: #ffd28a;
+      }
+
+      /* Each extra place gets a small live sky: its own sun path, sun and colours. */
+      .rows {
+        position: fixed;
+        display: flex;
+        gap: 12px;
+      }
+      .tile {
+        position: relative;
+        width: 212px;
+        height: 108px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+      }
+      .tile canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        transition: opacity 0.6s var(--ease);
+      }
+      /* While the main sun is behind a tile, the tile's sky turns see-through so the sun
+         shows; its name, time and day length stay as they are. */
+      .tile {
+        transition: background-color 0.6s var(--ease), box-shadow 0.6s var(--ease);
+      }
+      .tile.sun-behind canvas {
+        opacity: 0.18;
+      }
+      .tile.sun-behind {
+        box-shadow: none;
+      }
+      .tile .in {
+        position: absolute;
+        inset: 0;
+        padding: 10px 13px 9px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+      }
+      .tile .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .tile .nm {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tile .nm i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex: none;
+      }
+      .tile .lt {
+        font-size: 20px;
+        font-weight: 300;
+        letter-spacing: -0.02em;
+      }
+      .tile .bt {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--ink-2);
+        white-space: nowrap;
+      }
+      .tile .bt .ph {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tile .bt b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .stat .eyebrow {
+        margin-bottom: 6px;
+        white-space: nowrap;
+      }
+      .stat .v {
+        font-size: 30px;
+        font-weight: 300;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .stat .v small {
+        font-size: 14px;
+        color: var(--ink-2);
+        font-weight: 500;
+        letter-spacing: 0;
+        margin-left: 4px;
+      }
+      .stat .pair {
+        font-size: 14px;
+        color: var(--ink);
+        line-height: 1.55;
+        white-space: nowrap;
+      }
+      .stat .pair span {
+        display: inline-block;
+        width: 64px;
+        color: var(--ink-3);
+        font-size: 12px;
+      }
+      .stat .sub {
+        font-size: 12px;
+        color: var(--ink-3);
+        margin-top: 2px;
+        white-space: nowrap;
+      }
+
+      .panel-date {
+        position: fixed;
+        left: 56px; /* the header's left edge, shared with the place tiles above */
+        width: 454px;
+        height: 230px;
+        padding: 16px 22px;
+      }
+      .panel-date .odo {
+        --odo-size: 40px;
+      }
+      /* The four drums fill the panel's content box exactly, so the Time drum keeps the
+         same inset from the right edge as Day does from the left, and the × below lines
+         up with it. Tighter gaps than the shared default make room at every size. */
+      .panel-date .odo-row {
+        gap: 8px;
+        justify-content: space-between;
+      }
+      .panel-date .odo-t {
+        margin-left: 2px;
+        padding-left: 12px;
+      }
+      /* On the row with Now, at its right end: clear of the drum headings at every panel width. */
+      .panel-date .odo-foot .close {
+        margin-left: auto;
+      }
+
+      .panel-stats {
+        position: fixed;
+        left: 530px;
+        right: 40px;
+        height: 230px;
+        padding: 16px 24px;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        grid-template-rows: minmax(84px, auto) auto 1fr; /* rows stay put whatever the content */
+        column-gap: 16px;
+        row-gap: 12px;
+      }
+      .panel-stats .eyebrow {
+        font-size: 10px;
+        letter-spacing: 0.1em;
+      }
+      /* The stats show all the time. In the ambient view they are read-only and quiet:
+         no glass, slightly dimmer, in the same place so nothing moves on interaction. */
+      .panel-stats {
+        transition:
+          background-color 0.6s var(--ease),
+          border-color 0.6s var(--ease),
+          box-shadow 0.6s var(--ease),
+          -webkit-backdrop-filter 0.6s var(--ease),
+          backdrop-filter 0.6s var(--ease);
+      }
+      .panel-stats .stat {
+        transition: opacity 0.6s var(--ease);
+      }
+      /* The date panel and the ring key follow the same rule as the stats: always shown,
+         quiet at rest, glass on interaction. */
+      .panel-date,
+      .globe-key .kp {
+        transition:
+          background-color 0.6s var(--ease),
+          border-color 0.6s var(--ease),
+          box-shadow 0.6s var(--ease),
+          -webkit-backdrop-filter 0.6s var(--ease),
+          backdrop-filter 0.6s var(--ease);
+      }
+      .panel-date .odo-row,
+      .panel-date .odo-sub,
+      .globe-key .kp,
+      .mockbar {
+        transition: opacity 0.6s var(--ease);
+      }
+      body:not(.is-interactive) .panel-date,
+      body:not(.is-interactive) .globe-key .kp {
+        background-color: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      body:not(.is-interactive) .panel-date .odo-row,
+      body:not(.is-interactive) .panel-date .odo-sub,
+      body:not(.is-interactive) .globe-key .kp,
+      body:not(.is-interactive) .mockbar {
+        opacity: 0.86;
+      }
+      body:not(.is-interactive) .panel-stats {
+        background-color: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+      }
+      body:not(.is-interactive) .panel-stats .stat {
+        opacity: 0.86;
+      }
+      /* Now and × dim together, and ignore clicks, when there is nothing to go back from:
+         at rest (this page always rests on the live time) or on the live time itself. */
+      .close,
+      .odo-today {
+        transition: opacity 0.6s var(--ease);
+      }
+      body:not(.is-interactive) .panel-date .odo-today,
+      body:not(.is-interactive) .panel-date .close,
+      .panel-date .odo-today.is-today ~ .close {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+      .panel-stats .stat .v {
+        font-size: 24px;
+      }
+      .panel-stats .wide {
+        grid-column: span 5;
+        display: flex;
+        align-items: flex-end;
+      }
+      .moonglyph {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        vertical-align: -2px;
+        margin-right: 8px;
+      }
+
+      .close {
+        width: 26px;
+        height: 26px;
+        border-radius: 13px;
+        font-size: 16px;
+        line-height: 1;
+        color: var(--ink-3);
+      }
+      .close:hover {
+        background: rgba(255, 255, 255, 0.14);
+        color: var(--ink);
+      }
+
+      .tl-hit {
+        position: fixed;
+        left: 0;
+        right: 0;
+        height: 36px;
+        cursor: ew-resize;
+      }
+      /* Narrower screens: tighter panels so all five stat columns fit. */
+      @media (max-width: 1440px) {
+        .panel-date {
+          width: 404px;
+          padding: 14px 18px;
+        }
+        .panel-date .odo {
+          --odo-size: 36px;
+        }
+        .panel-stats {
+          left: 476px;
+          padding: 14px 18px;
+          column-gap: 12px;
+          row-gap: 6px;
+        }
+        .panel-stats .stat .v {
+          font-size: 21px;
+        }
+        .stat .pair {
+          font-size: 13px;
+        }
+        .stat .pair span {
+          width: 54px;
+          font-size: 11px;
+        }
+        .stat .sub {
+          font-size: 11px;
+          white-space: normal;
+          max-width: 150px;
+          line-height: 1.3;
+        }
+      }
+      @media (max-width: 1340px) {
+        .panel-date {
+          width: 372px;
+        }
+        .panel-date .odo {
+          --odo-size: 32px;
+        }
+        /* Keep an 18 px gutter: shorter row labels and a tighter eyebrow make the room. */
+        .panel-stats {
+          left: 444px;
+          column-gap: 18px;
+        }
+        .panel-stats .eyebrow {
+          letter-spacing: 0.06em;
+        }
+        .stat .pair {
+          font-size: 12.5px;
+        }
+        .stat .pair span {
+          width: 50px;
+        }
+      }
+      /* Screens under 900 px tall: a smaller clock and compact tiles, so the sky
+         above the horizon still has room once the panels clear the Dock. */
+      body.short .head {
+        top: 70px;
+      }
+      body.short .head .clock {
+        font-size: 80px;
+        margin: 6px 0 8px -4px;
+      }
+      body.short .tile {
+        height: 64px;
+      }
+      body.short .tile .bt {
+        display: none;
+      }
+    </style>
+  </head>
+  <body class="is-ambient">
+    <canvas id="sky"></canvas>
+
+    <div class="head" id="head">
+      <div class="where">
+        <span class="city" id="city"></span><span class="tz" id="tz"></span>
+      </div>
+      <div class="clock" id="clock"></div>
+      <div class="phase" id="phase"></div>
+      <div class="date" id="date"></div>
+    </div>
+
+    <canvas id="globe"></canvas>
+    <div class="globe-key" id="globeKey"></div>
+    <div class="rows" id="rows"></div>
+
+
+    <div class="panel-date glass">
+      <button class="close" id="close" title="Back to now (Esc)">×</button>
+      <div id="drums"></div>
+    </div>
+    <div class="panel-stats glass">
+      <div id="statsInt" style="display: contents"></div>
+      <div class="wide"><div id="locs"></div></div>
+    </div>
+    <div class="tl-hit" id="tlhit"></div>
+
+    <div class="mockbar">
+      <span class="hint"
+        >Scroll on Time, or anywhere, to move the clock · scroll on a date drum
+        to jump · drag the globe to turn it · <kbd>Space</kbd> pin ·
+        <kbd>T</kbd> now · <kbd>Esc</kbd> back to now</span
+      >
+    </div>
+
+    <script src="shared/cities.js?v=54"></script>
+    <script src="shared/world.js?v=54"></script>
+    <script src="shared/sun.js?v=54"></script>
+    <script src="shared/sky.js?v=54"></script>
+    <script src="shared/app.js?v=54"></script>
+    <script src="shared/skylines.js?v=54"></script>
+    <script>
+      (() => {
+        const S = Sun,
+          K = Sky,
+          RAD = Math.PI / 180;
+        const FONT = "system-ui, -apple-system, sans-serif";
+        const cv = document.getElementById("sky");
+        const ctx = cv.getContext("2d");
+        const $ = (id) => document.getElementById(id);
+        let W = 0,
+          Hh = 0,
+          dpr = 1;
+
+        /* =========================================================
+     City skylines. Drawn from skylines/<id>.svg (bundled in shared/skylines.js),
+     in skyline units: 1600 across the screen, heights up from the horizon.
+     ========================================================= */
+        const skyCache = new Map();
+        let skyPath = []; // the sun's path above the horizon, in screen px, for the globe's labels
+        let skyLabels = []; // the sky's sunrise, sunset and noon labels, in screen px, likewise
+        function skylineFor(id) {
+          // A place without its own skyline gets the generic landscape of hills, trees and roofs
+          const src = window.SKYLINES && (window.SKYLINES[id] || window.SKYLINES.generic);
+          if (!src) return null;
+          const key = id + "@" + W;
+          if (skyCache.has(key)) return skyCache.get(key);
+          const s = W / src.w;
+          const mk = (list) => list.map((p) => ({ path: new Path2D(p.d), rule: p.rule }));
+          const L3 = { far: mk(src.far), near: mk(src.near), mark: mk(src.mark) };
+          // Rasterise once: the height of the skyline in each pixel column, and where
+          // ordinary buildings (not landmarks) have room for lit windows.
+          const hpx = Math.ceil(src.h * s) + 2;
+          const oc = document.createElement("canvas");
+          oc.width = W;
+          oc.height = hpx;
+          const ox = oc.getContext("2d", { willReadFrequently: true });
+          const paint = (names) => {
+            ox.setTransform(1, 0, 0, 1, 0, 0);
+            ox.clearRect(0, 0, W, hpx);
+            ox.setTransform(s, 0, 0, s, 0, hpx - src.h * s);
+            ox.fillStyle = "#000";
+            for (const n of names) for (const p of L3[n]) ox.fill(p.path, p.rule);
+            return ox.getImageData(0, 0, W, hpx).data;
+          };
+          const all = paint(["far", "near", "mark"]);
+          const top = new Float32Array(W); // skyline height above the horizon, px
+          for (let x = 0; x < W; x++) {
+            for (let y = 0; y < hpx; y++)
+              if (all[(y * W + x) * 4 + 3] > 100) {
+                top[x] = hpx - y;
+                break;
+              }
+          }
+          const nearOnly = paint(["near"]);
+          const farOnly = paint(["far"]);
+          const marks = paint(["mark"]);
+          const solid = (d, x, y) => x >= 0 && x < W && y >= 0 && y < hpx && d[(y * W + x) * 4 + 3] > 200;
+          const r = rng(id.length * 7919 + 13);
+          const windows = [];
+          for (let y = hpx - 4; y > 2; y -= 4)
+            for (let x = 2; x < W - 2; x += 3) {
+              // Inside a building, clear of its edges, and not in front of a landmark
+              if (!solid(nearOnly, x, y) || !solid(nearOnly, x, y - 3) || !solid(nearOnly, x - 2, y) || !solid(nearOnly, x + 2, y)) continue;
+              if (solid(marks, x, y)) continue;
+              if (r() < 0.16) windows.push([x, hpx - y, 1]);
+            }
+          // Distant buildings get a few, dimmer, where nothing nearer stands in front
+          for (let y = hpx - 4; y > 2; y -= 5)
+            for (let x = 2; x < W - 2; x += 4) {
+              if (!solid(farOnly, x, y) || !solid(farOnly, x, y - 3) || !solid(farOnly, x - 2, y) || !solid(farOnly, x + 2, y)) continue;
+              if (solid(nearOnly, x, y) || solid(marks, x, y)) continue;
+              if (r() < 0.07) windows.push([x, hpx - y, 0.55]);
+            }
+          const out = { src, s, L: L3, top, windows };
+          skyCache.set(key, out);
+          return out;
+        }
+        // How far the skyline may rise at each column without reaching the place tiles
+        // or the globe's ring and its bottom label: a single vertical factor, at most 1.
+        function skylineFit(sk, hy) {
+          const lay = window.__layout();
+          const rr = lay.rows,
+            rg = lay.ring;
+          let k = 1;
+          for (let x = 0; x < W; x += 2) {
+            const h = sk.top[x];
+            if (h < 1) continue;
+            let roof = -Infinity;
+            if (rr.width > 0 && x > rr.left - 8 && x < rr.right + 8) roof = Math.max(roof, rr.bottom);
+            const dx = Math.abs(x - rg.cx);
+            if (dx < rg.r) roof = Math.max(roof, rg.cy + Math.sqrt(rg.r * rg.r - dx * dx));
+            if (dx < 36) roof = Math.max(roof, rg.cy + rg.r + 34);
+            if (roof > -Infinity) k = Math.min(k, (hy - roof - 8) / h);
+          }
+          return Math.max(0.55, k);
+        }
+        function drawSkyline(sk, l, pal, p, sx, sy) {
+          const dark = [4, 6, 16];
+          const k = sk.k;
+          const s = sk.s,
+            H0 = sk.src.h;
+          const at = (c) => {
+            c.setTransform(dpr * s, 0, 0, dpr * s * k, 0, dpr * (l.hy - H0 * s * k));
+          };
+          const fillLayer = (names, color) => {
+            ctx.fillStyle = color;
+            for (const n of names) for (const q of sk.L[n]) ctx.fill(q.path, q.rule);
+          };
+          ctx.save();
+          // Reflection on the water, faint and squashed
+          ctx.setTransform(dpr * s, 0, 0, -dpr * s * k * 0.5, 0, dpr * (l.hy + H0 * s * k * 0.5));
+          ctx.globalAlpha = 0.28;
+          fillLayer(["far", "near", "mark"], K.rgb(K.mix(pal.horizon, dark, 0.55)));
+          ctx.globalAlpha = 1;
+          // After dusk a city lights the low sky behind it, so its outline still reads
+          const glowN = Math.max(0, Math.min(1, (-p.alt - 6) / 3));
+          if (glowN > 0) {
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const gh = 150 * k * s;
+            const gg = ctx.createLinearGradient(0, l.hy - gh, 0, l.hy);
+            gg.addColorStop(0, "rgba(150,150,190,0)");
+            gg.addColorStop(0.6, `rgba(150,145,185,${0.1 * glowN})`);
+            gg.addColorStop(1, `rgba(185,165,180,${0.24 * glowN})`);
+            ctx.fillStyle = gg;
+            ctx.fillRect(0, l.hy - gh, W, gh);
+          }
+          // Far buildings, hazy with the sky behind them
+          at(ctx);
+          fillLayer(["far"], K.rgb(K.mix(pal.horizon, dark, 0.38)));
+          // Edges caught by a low sun: a warm copy nudged towards the sun, under the buildings
+          const rimA = p.alt > -2 && p.alt < 12 ? Math.min(1, (p.alt + 2) / 3) * Math.min(1, (12 - p.alt) / 5) : 0;
+          if (rimA > 0) {
+            ctx.globalAlpha = rimA * 0.9;
+            const nudge = 1.3 / s;
+            for (const side of [-1, 1]) {
+              ctx.save();
+              ctx.setTransform(1, 0, 0, 1, 0, 0);
+              ctx.beginPath();
+              if (side < 0) ctx.rect(0, 0, sx * dpr, cv.height);
+              else ctx.rect(sx * dpr, 0, cv.width, cv.height);
+              ctx.clip();
+              at(ctx);
+              ctx.translate(-side * nudge, -0.6 / s);
+              fillLayer(["near", "mark"], K.rgb(K.mix(pal.glow, [255, 236, 200], 0.3)));
+              ctx.restore();
+            }
+            ctx.globalAlpha = 1;
+          }
+          at(ctx);
+          fillLayer(["near"], K.rgb(K.mix(pal.horizon, dark, 0.7)));
+          fillLayer(["mark"], K.rgb(K.mix(pal.horizon, dark, 0.8)));
+          ctx.restore();
+          // Lit windows after dusk and before dawn
+          const winA = Math.max(0, Math.min(1, (-p.alt - 6) / 3));
+          if (winA > 0) {
+            for (const [x, h, a] of sk.windows) {
+              ctx.fillStyle = `rgba(255,214,150,${0.9 * winA * a})`;
+              ctx.fillRect(x, l.hy - h * k, 1.5, 1.7);
+            }
+          }
+        }
+        // The skyline's height near x, in px, as drawn
+        function skylineAt(sk, x, half) {
+          if (!sk) return 0;
+          let m = 0;
+          for (let i = Math.max(0, Math.round(x - half)); i <= Math.min(W - 1, Math.round(x + half)); i++)
+            m = Math.max(m, sk.top[i]);
+          return m * (sk.k || 1);
+        }
+
+        /* =========================================================
+     Layout. The horizon is placed from the bottom up so the panels,
+     legend and timeline never overlap at any window height. On a
+     full-screen wallpaper the panels stay above the Dock band.
+     ========================================================= */
+        const PANEL_H = 230;
+        const GLOBE = { w: 480, h: 380, R: 92, ringIn: 108, ringLen: 40, top: 66 };
+        let gs = 1; // globe scale, reduced on short windows so it clears the horizon
+        const STRIP_UNIT = 22; // height of one comparison strip with its label
+        const L = () => {
+          // Keep the panels above the Dock. Screens under 900 px tall (13-inch Air at
+          // 1280 x 832) get a slightly smaller Dock allowance and tighter spacing.
+          const dock = Hh >= 900 ? 96 : Hh >= 800 ? 84 : 24;
+          const gapAbove = Hh >= 900 ? 40 : 36; // room for the legend under the strips
+          const extra = Math.max(0, App.state.locs.length - 1) * STRIP_UNIT;
+          const hy = Math.round(
+            Math.max(Hh * 0.36, Hh - dock - PANEL_H - gapAbove - 92 - extra),
+          );
+          return {
+            hy,
+            top: Math.min(118, hy * 0.25),
+            below: 0.95,
+            strip: hy + 92,
+            extra,
+            dock,
+          };
+        };
+        const HEAD_BOX = () => {
+          const r = $("head").getBoundingClientRect();
+          return {
+            l: r.left - 20,
+            t: r.top - 20,
+            r: r.right + 24,
+            b: r.bottom + 18,
+          };
+        };
+        // Ring labels keep their screen size while the globe shrinks, so a smaller globe
+        // gets extra room around it (in globe units) for them.
+        const GPAD = () => ({ x: 60 * (1 / gs - 1), y: 16 * (1 / gs - 1) });
+        const GLOBE_POS = () => {
+          const pd = GPAD();
+          const w = (GLOBE.w + 2 * pd.x) * gs,
+            h = (GLOBE.h + 2 * pd.y) * gs;
+          return { left: W - 24 - w, top: GLOBE.top, w, h };
+        };
+
+        function resize() {
+          document.body.classList.toggle("short", innerHeight < 900);
+          dpr = window.devicePixelRatio || 1;
+          W = innerWidth;
+          Hh = innerHeight;
+          cv.width = W * dpr;
+          cv.height = Hh * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const l = L();
+          $("tlhit").style.top = l.strip - 18 + "px";
+          $("tlhit").style.height = 36 + l.extra + "px";
+          for (const el of document.querySelectorAll(
+            ".panel-date, .panel-stats",
+          ))
+            el.style.bottom = l.dock + "px";
+          // The globe and its key must end above the ridges on the horizon.
+          gs = Math.max(0.6, Math.min(1, (l.hy - GLOBE.top - 70) / GLOBE.h));
+          const gp = GLOBE_POS();
+          const g = $("globe");
+          g.style.left = gp.left + "px";
+          g.style.top = gp.top + "px";
+          g.style.width = gp.w + "px";
+          g.style.height = gp.h + "px";
+          g.width = Math.round(gp.w * dpr);
+          g.height = Math.round(gp.h * dpr);
+          const key = $("globeKey");
+          // Left of the globe's upper corner: the sun path never climbs this high this late in the day.
+          key.style.right = Math.round(W - gp.left - 64 * gs) + "px";
+          key.style.top = gp.top + 24 + "px";
+          // The header's left edge, shared with the date panel below
+          $("rows").style.left = "56px";
+          buildTerrain();
+          App.update();
+        }
+
+        // Layout facts for the review scripts
+        window.__layout = () => {
+          const gp = GLOBE_POS(), pd = GPAD();
+          return {
+            W, H: Hh, hy: L().hy, gs,
+            rows: $("rows").getBoundingClientRect().toJSON(),
+            head: HEAD_BOX(),
+            ring: { cx: gp.left + (GLOBE.w / 2 + pd.x) * gs, cy: gp.top + (GLOBE.h / 2 + pd.y) * gs, r: (GLOBE.ringIn + GLOBE.ringLen + 14) * gs },
+          };
+        };
+
+        function rng(seed) {
+          return () =>
+            (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+        }
+        let ridges = [],
+          stars = [];
+        function buildTerrain() {
+          const r = rng(7);
+          ridges = [0, 1, 2].map((layer) => {
+            const pts = [];
+            const amp = [34, 22, 12][layer],
+              freq = [0.004, 0.007, 0.013][layer];
+            const ph = r() * 1000;
+            for (let x = 0; x <= W + 8; x += 6) {
+              const n =
+                Math.sin(x * freq + ph) * 0.5 +
+                Math.sin(x * freq * 2.3 + ph * 1.7) * 0.3 +
+                Math.sin(x * freq * 5.1 + ph * 0.3) * 0.2;
+              pts.push([x, Math.max(0, n * amp + amp * 0.45)]);
+            }
+            return pts;
+          });
+          const rs = rng(42);
+          stars = Array.from({ length: 520 }, () => ({
+            x: rs() * W,
+            y: rs() ** 1.4 * L().hy,
+            r: rs() ** 3 * 1.3 + 0.25,
+            a: rs() * 0.7 + 0.3,
+          }));
+        }
+
+        /* =========================================================
+     The year: daylight per day, solstices, equinoxes, polar spans
+     ========================================================= */
+        const yearCache = new Map();
+        function yearInfo(loc, year) {
+          const key = loc.id + "|" + year;
+          if (yearCache.has(key)) return yearCache.get(key);
+          const yd = S.yearDaylight(loc, year);
+          const n = yd.length;
+          // Sun's declination at noon UTC each day finds the solstices and equinoxes.
+          const dec = [];
+          for (let i = -1; i <= n; i++)
+            dec.push(S.subsolar(Date.UTC(year, 0, 1 + i, 12)).lat);
+          const at = (i) => dec[i + 1];
+          const noonOf = (i) => Date.UTC(year, 0, 1 + i, 12);
+          const events = [];
+          let iMax = 0,
+            iMin = 0;
+          for (let i = 0; i < n; i++) {
+            if (at(i) > at(iMax)) iMax = i;
+            if (at(i) < at(iMin)) iMin = i;
+          }
+          for (const [i, kind] of [
+            [iMax, "june"],
+            [iMin, "december"],
+          ]) {
+            // Parabola through three noon samples gives the moment of the extreme.
+            const a = at(i - 1),
+              b = at(i),
+              c = at(i + 1);
+            const off = (a - c) / (2 * (a - 2 * b + c)) || 0;
+            events.push({ kind, t: noonOf(i) + off * S.DAY });
+          }
+          for (let i = 0; i < n; i++) {
+            const a = at(i - 1),
+              b = at(i);
+            if (a < 0 !== b < 0)
+              events.push({
+                kind: a < 0 ? "march" : "september",
+                t: noonOf(i - 1) + (a / (a - b)) * S.DAY,
+              });
+          }
+          events.sort((p, q) => p.t - q.t);
+          // Runs of midnight sun and polar night (wrapping round the year end).
+          const runs = (pred) => {
+            const out = [];
+            let s = null;
+            for (let i = 0; i < n; i++) {
+              if (pred(yd[i])) {
+                if (s === null) s = i;
+              } else if (s !== null) {
+                out.push([s, i - 1]);
+                s = null;
+              }
+            }
+            if (s !== null) out.push([s, n - 1]);
+            if (
+              out.length > 1 &&
+              out[0][0] === 0 &&
+              out[out.length - 1][1] === n - 1
+            ) {
+              const last = out.pop();
+              out[0] = [last[0], out[0][1] + n];
+            }
+            return out;
+          };
+          const info = {
+            yd,
+            n,
+            events,
+            maxDl: Math.max(...yd.map((d) => d.daylight)),
+            minDl: Math.min(...yd.map((d) => d.daylight)),
+            midnightSun: runs((d) => d.daylight >= S.DAY - 60000),
+            polarNight: runs((d) => d.daylight <= 60000),
+          };
+          yearCache.set(key, info);
+          return info;
+        }
+        function eventName(kind, lat) {
+          if (Math.abs(lat) < 10)
+            return {
+              june: "June solstice",
+              december: "December solstice",
+              march: "March equinox",
+              september: "September equinox",
+            }[kind];
+          const north = lat >= 0;
+          return {
+            june: north ? "Summer solstice" : "Winter solstice",
+            december: north ? "Winter solstice" : "Summer solstice",
+            march: north ? "Spring equinox" : "Autumn equinox",
+            september: north ? "Autumn equinox" : "Spring equinox",
+          }[kind];
+        }
+        /** The next solstice or equinox on or after the selected date, in local days. */
+        function nextEvent(c) {
+          const p = c.locs[0];
+          const sel = Date.UTC(c.date.y, c.date.m - 1, c.date.d);
+          for (const y of [c.date.y, c.date.y + 1]) {
+            for (const e of yearInfo(p.loc, y).events) {
+              const lp = S.localParts(p.loc.tz, e.t);
+              const day = Date.UTC(lp.y, lp.m - 1, lp.d);
+              if (day >= sel)
+                return { ...e, lp, days: Math.round((day - sel) / S.DAY) };
+            }
+          }
+          return null;
+        }
+
+        /* =========================================================
+     Sky, water, sun and moon (Concept A)
+     ========================================================= */
+        const BANDS = [
+          [6, "#f7e7bf", "Daylight"],
+          [-4, "#f2a764", "Golden hour"],
+          [-6, "#5468c4", "Blue hour"],
+          [-12, "#2c3a7c", "Nautical twilight"],
+          [-18, "#1a2352", "Astronomical twilight"],
+          [-91, "#0c1230", "Night"],
+        ];
+        const BAND = (alt) => BANDS.find(([a]) => alt >= a)[1];
+        /** The phase name, in the same terms as the timeline legend. */
+        const phaseOf = (alt) => BANDS.find(([a]) => alt >= a)[2];
+        const yFor = (l, alt) =>
+          alt >= 0 ? l.hy - alt * ((l.hy - l.top) / 90) : l.hy - alt * l.below;
+
+
+        function moonDisc(x, y, r, f) {
+          ctx.save();
+          ctx.fillStyle = "rgba(255,255,255,0.12)";
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, 7);
+          ctx.fill();
+          const waxing = f < 0.5;
+          const k = Math.cos(2 * Math.PI * f);
+          ctx.fillStyle = "#f3eedf";
+          ctx.beginPath();
+          ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, !waxing);
+          ctx.ellipse(
+            x,
+            y,
+            Math.abs(k) * r,
+            r,
+            0,
+            Math.PI / 2,
+            -Math.PI / 2,
+            k > 0 === waxing,
+          );
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function drawSky(c) {
+          const p = c.locs[0];
+          const l = L();
+          const pal = K.palette(p.alt, p.season);
+          const dayStart = p.day.start;
+          const altAt = (loc, m) =>
+            S.altitude(dayStart + m * 60000, loc.lat, loc.lon);
+          // The sky keeps one vertical scale on every date, so a summer arc stands well above
+          // a winter one. Where a summer morning or evening runs under a place tile, that
+          // stretch of the path passes behind the tile.
+          const sx = (p.minutes / 1440) * W;
+          const sy = yFor(l, p.alt);
+          for (const t of $("rows").children) {
+            const b = t.getBoundingClientRect();
+            const behind = p.alt > -0.833 && sx > b.left - 13 && sx < b.right + 13 && sy > b.top - 13 && sy < b.bottom + 13;
+            t.classList.toggle("sun-behind", behind);
+          }
+          const sk = skylineFor(p.loc.id);
+          if (sk) sk.k = skylineFit(sk, l.hy); // set before anything measures the skyline
+          // Baseline of a sunrise or sunset label: above the buildings beneath it
+          const eventLabelY = (x, tw) => l.hy - 52 - Math.max(0, skylineAt(sk, x, tw) - 36);
+          const eventLabels = [
+            [p.day.sunrise, "Sunrise"],
+            [p.day.sunset, "Sunset"],
+          ]
+            .filter(([t]) => t)
+            .map(([t, label]) => {
+              ctx.font = `600 11px ${FONT}`;
+              const text = `${label} ${S.at(p.loc.tz, t)}`;
+              const x = ((t - dayStart) / 60000 / 1440) * W;
+              const tw = ctx.measureText(text).width / 2 + 8;
+              let ly = eventLabelY(x, tw);
+              // Just after sunrise or before sunset the sun's disc (13 px) would touch the
+              // label: the label steps up to clear it by 8 px.
+              const clear = 13 + 8;
+              if (p.alt > -2 && Math.abs(sx - x) < tw + clear && sy + clear > ly - 14 && sy - clear < ly + 5)
+                ly = sy - clear - 5;
+              return { t, label, text, x, tw, ly };
+            });
+          const avoid = App.textRects(
+            ".head, #globe, .rows, .panel-date, .panel-stats, .mockbar",
+            10,
+          );
+          const head = HEAD_BOX();
+          ctx.textBaseline = "alphabetic";
+
+          let g = ctx.createLinearGradient(0, 0, 0, l.hy);
+          g.addColorStop(0, K.rgb(pal.zenith));
+          g.addColorStop(0.55, K.rgb(pal.upper));
+          g.addColorStop(1, K.rgb(pal.horizon));
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, W, l.hy + 1);
+
+          const starA = Math.max(0, Math.min(1, (-p.alt - 5) / 9));
+          if (starA > 0) {
+            ctx.fillStyle = "#fff";
+            for (const s of stars) {
+              if (s.y > l.hy - 10 || App.inRects(avoid, s.x, s.y)) continue;
+              ctx.globalAlpha = starA * s.a * Math.min(1, (l.hy - s.y) / 200);
+              ctx.beginPath();
+              ctx.arc(s.x, s.y, s.r, 0, 7);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+          }
+
+          const gy = Math.min(sy, l.hy);
+          const glowA =
+            p.alt > -10
+              ? Math.max(0, Math.min(1, (p.alt + 10) / 8)) *
+                (p.alt > 25 ? 0.55 : 0.9)
+              : 0;
+          if (glowA > 0) {
+            const rad = p.alt < 8 ? 520 : 380;
+            g = ctx.createRadialGradient(sx, gy, 0, sx, gy, rad);
+            g.addColorStop(0, K.rgb(pal.glow, 0.85 * glowA));
+            g.addColorStop(0.25, K.rgb(pal.glow, 0.35 * glowA));
+            g.addColorStop(1, K.rgb(pal.glow, 0));
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, l.hy);
+          }
+
+          g = ctx.createLinearGradient(0, l.hy, 0, Hh);
+          g.addColorStop(0, K.rgb(K.mix(pal.horizon, [8, 12, 28], 0.35)));
+          g.addColorStop(0.35, K.rgb(K.mix(pal.upper, [6, 9, 22], 0.6)));
+          g.addColorStop(1, K.rgb(K.mix(pal.zenith, [2, 3, 10], 0.82)));
+          ctx.fillStyle = g;
+          ctx.fillRect(0, l.hy, W, Hh - l.hy);
+
+          if (glowA > 0) {
+            g = ctx.createLinearGradient(0, l.hy, 0, Hh);
+            g.addColorStop(0, K.rgb(pal.glow, 0.55 * glowA));
+            g.addColorStop(0.5, K.rgb(pal.glow, 0.12 * glowA));
+            g.addColorStop(1, K.rgb(pal.glow, 0));
+            ctx.fillStyle = g;
+            const w0 = p.alt < 10 ? 120 : 70;
+            ctx.filter = "blur(1.6px)";
+            // The glitter stops short of the panels, so it never runs behind their text
+            const stopY = Hh - l.dock - PANEL_H - 12;
+            for (let y = l.hy; y < stopY; y += 2.5) {
+              const w =
+                w0 *
+                (0.4 + (y - l.hy) / (Hh - l.hy)) *
+                (0.55 + 0.25 * Math.sin(y * 0.37) + 0.2 * Math.sin(y * 1.31));
+              ctx.fillRect(sx - w / 2, y, w, 1.4);
+            }
+            ctx.filter = "none";
+          }
+
+          if (!sk) ridges.forEach((pts, i) => {
+            const shade = K.mix(pal.horizon, [4, 6, 16], 0.55 + i * 0.15);
+            ctx.fillStyle = K.rgb(shade);
+            ctx.beginPath();
+            ctx.moveTo(0, l.hy);
+            for (const [x, h] of pts) ctx.lineTo(x, l.hy - h);
+            ctx.lineTo(W, l.hy);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = K.rgb(shade, 0.45);
+            ctx.beginPath();
+            ctx.moveTo(0, l.hy);
+            for (const [x, h] of pts) ctx.lineTo(x, l.hy + h * 0.8);
+            ctx.lineTo(W, l.hy);
+            ctx.closePath();
+            ctx.fill();
+          });
+          ctx.fillStyle = "rgba(255,255,255,0.18)";
+          ctx.fillRect(0, l.hy, W, 1);
+
+          g = ctx.createLinearGradient(0, l.strip - 30, 0, Hh);
+          g.addColorStop(0, "rgba(0,0,0,0)");
+          g.addColorStop(1, "rgba(0,0,0,0.38)");
+          ctx.fillStyle = g;
+          ctx.fillRect(0, l.strip - 30, W, Hh);
+
+          for (let h = 3; h < 24; h += 3) {
+            const x = Math.round((h / 24) * W) + 0.5;
+            ctx.strokeStyle = "rgba(255,255,255,0.06)";
+            ctx.beginPath();
+            ctx.moveTo(x, l.top - 20);
+            ctx.lineTo(x, l.strip - 18);
+            ctx.stroke();
+          }
+
+          // Moon path and moon
+          ctx.strokeStyle = "rgba(235,230,215,0.28)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([1, 4]);
+          ctx.beginPath();
+          let mon = false;
+          for (let m = 0; m <= 1440; m += 8) {
+            const a = S.moonPosition(
+              dayStart + m * 60000,
+              p.loc.lat,
+              p.loc.lon,
+            ).alt;
+            if (a < 0) {
+              mon = false;
+              continue;
+            }
+            const x = (m / 1440) * W,
+              y = yFor(l, a);
+            mon ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+            mon = true;
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const moonAlt = S.moonPosition(c.instant, p.loc.lat, p.loc.lon).alt;
+          // The moon shares the sun's moment, so its x is the sun's; hide its disc when it would sit on the sun.
+          const gpm = GLOBE_POS();
+          const myAt = yFor(l, moonAlt),
+            mxAt = Math.max(14, Math.min(W - 14, sx));
+          // Also left out where it would land on the globe or its ring labels.
+          const gpd = GPAD();
+          const gcx = gpm.left + (GLOBE.w / 2 + gpd.x) * gs,
+            gcy = gpm.top + (GLOBE.h / 2 + gpd.y) * gs;
+          const onGlobe =
+            Math.hypot(mxAt - gcx, myAt - gcy) <
+            (GLOBE.ringIn + GLOBE.ringLen + 20) * gs + 70;
+          // Where it would sit on a sunrise or sunset label, it steps up above the label.
+          // Its box: the disc, and "Moon" beside it on the side with room.
+          const moonBox = (y) => {
+            const right = mxAt < W - 80;
+            return { l: right ? mxAt - 13 : mxAt - 60, r: right ? mxAt + 60 : mxAt + 13, t: y - 13, b: y + 13 };
+          };
+          const hitLabel = (y) =>
+            eventLabels.find((e) => {
+              const b = moonBox(y);
+              return b.r > e.x - e.tw && b.l < e.x + e.tw && b.b > e.ly - 14 && b.t < e.ly + 5;
+            });
+          let myStep = myAt;
+          const hit = hitLabel(myAt);
+          if (hit) myStep = hit.ly - 14 - 16;
+          const onGlobe2 =
+            Math.hypot(mxAt - gcx, myStep - gcy) < (GLOBE.ringIn + GLOBE.ringLen + 20) * gs + 70;
+          // The Moon and its name keep clear of the place tiles too
+          const tilesR = $("rows").getBoundingClientRect();
+          const onTiles = (y) => {
+            const b = moonBox(y);
+            return tilesR.width > 0 && b.r > tilesR.left - 8 && b.l < tilesR.right + 8 && b.t < tilesR.bottom + 8 && b.b > tilesR.top - 8;
+          };
+          const placeable = (!hit || (!hitLabel(myStep) && !onGlobe2 && myStep > 40)) && !onTiles(myStep);
+          if (moonAlt > 0 && Math.abs(myAt - sy) > 36 && Math.abs(myStep - sy) > 36 && !onGlobe && placeable) {
+            const my = myStep;
+            const mx = mxAt;
+            if (p.alt < 0) {
+              g = ctx.createRadialGradient(mx, my, 0, mx, my, 80);
+              g.addColorStop(0, `rgba(230,230,255,${0.18 * c.moon.illum})`);
+              g.addColorStop(1, "rgba(230,230,255,0)");
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(mx, my, 80, 0, 7);
+              ctx.fill();
+            }
+            moonDisc(mx, my, 11, p.loc.lat < 0 ? 1 - c.moon.fraction : c.moon.fraction);
+            // Name it, so a near-full moon above a set sun is not read as the sun
+            ctx.save();
+            ctx.font = `500 11px ${FONT}`;
+            ctx.textBaseline = "middle";
+            const right = mx < W - 80;
+            ctx.textAlign = right ? "left" : "right";
+            ctx.shadowColor = "rgba(0,0,0,0.7)";
+            ctx.shadowBlur = 4;
+            ctx.fillStyle = "rgba(255,255,255,0.72)";
+            ctx.fillText("Moon", mx + (right ? 17 : -17), my);
+            ctx.restore();
+          }
+
+          // The sun's path today
+          const pts = [];
+          for (let m = 0; m <= 1440; m += 4)
+            pts.push([(m / 1440) * W, altAt(p.loc, m)]);
+          skyPath = pts.filter(([, a]) => a > 0).map(([x, a]) => [x, yFor(l, a)]);
+          skyLabels = [];
+          g = ctx.createLinearGradient(0, l.top, 0, l.hy);
+          g.addColorStop(0, "rgba(255,255,255,0.10)");
+          g.addColorStop(1, "rgba(255,255,255,0.02)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(0, l.hy);
+          for (const [x, a] of pts) ctx.lineTo(x, a > 0 ? yFor(l, a) : l.hy);
+          ctx.lineTo(W, l.hy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.lineWidth = 2;
+          for (const above of [false, true]) {
+            ctx.setLineDash(above ? [] : [2, 5]);
+            ctx.strokeStyle = above
+              ? "rgba(255,255,255,0.85)"
+              : "rgba(255,255,255,0.32)";
+            ctx.beginPath();
+            let on = false;
+            for (const [x, a] of pts) {
+              const ok = above ? a >= 0 : a <= 0;
+              if (ok) {
+                const y = yFor(l, a);
+                on ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+                on = true;
+              } else on = false;
+            }
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+
+          // The sun's disc. With a skyline it is drawn first, so it sets behind the buildings.
+          const sunUp = p.alt > -0.833;
+          const drawSunDisc = () => {
+            if (sunUp) {
+              g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 52);
+              g.addColorStop(0, "rgba(255,250,235,0.9)");
+              g.addColorStop(0.3, K.rgb(pal.glow, 0.35));
+              g.addColorStop(1, K.rgb(pal.glow, 0));
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 52, 0, 7);
+              ctx.fill();
+              // The disc sets behind the horizon: none of it shows on the water
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(0, 0, W, l.hy);
+              ctx.clip();
+              ctx.fillStyle = "#fffaf0";
+              ctx.beginPath();
+              ctx.arc(sx, sy, 13, 0, 7);
+              ctx.fill();
+              ctx.restore();
+            } else {
+              ctx.strokeStyle = "rgba(255,255,255,0.75)";
+              ctx.lineWidth = 1.5;
+              ctx.fillStyle = "rgba(10,14,30,0.6)";
+              ctx.beginPath();
+              ctx.arc(sx, sy, 7, 0, 7);
+              ctx.fill();
+              ctx.stroke();
+            }
+          };
+          if (sk) {
+            drawSunDisc();
+            drawSkyline(sk, l, pal, p, sx, sy);
+            // The path stays readable where it passes behind buildings
+            ctx.strokeStyle = "rgba(255,255,255,0.45)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            let on2 = false;
+            for (const [x, a] of pts) {
+              if (a >= 0) {
+                const y = yFor(l, a);
+                on2 ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+                on2 = true;
+              } else on2 = false;
+            }
+            ctx.stroke();
+            // While buildings cover any of the disc, a faint outline shows where the sun is
+            if (sunUp && skylineAt(sk, sx, 13) > l.hy - sy - 13) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(0, 0, W, l.hy);
+              ctx.clip();
+              ctx.fillStyle = "rgba(255,250,240,0.12)";
+              ctx.strokeStyle = "rgba(255,250,240,0.7)";
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 13, 0, 7);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          const tz = p.loc.tz;
+          const mOf = (t) => (t - dayStart) / 60000;
+          ctx.textAlign = "center";
+          ctx.font = `600 11px ${FONT}`;
+          for (const { t, label, text, x, tw, ly } of eventLabels) {
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(x, l.hy, 3.5, 0, 7);
+            ctx.fill();
+            // Above the horizon unless a place tile, or the globe's ring labels, are in the way;
+            // then on the water below.
+            const rr = $("rows").getBoundingClientRect();
+            // The ring's bottom date label: a box about 50 px wide under the ring's centre
+            const gb = GLOBE_POS(),
+              gpd2 = GPAD();
+            const gcx2 = gb.left + (GLOBE.w / 2 + gpd2.x) * gs,
+              gcy2 = gb.top + (GLOBE.h / 2 + gpd2.y) * gs,
+              ringR = (GLOBE.ringIn + GLOBE.ringLen + 14) * gs;
+            // Where buildings stand under the label, it rises above their roofs (eventLabelY)
+            const blocked =
+              // A label must clear a place tile by 8 px, or it reads as the tile's caption
+              (rr.width > 0 && x + tw > rr.left - 8 && x - tw < rr.right + 8 && ly - 14 < rr.bottom + 8) ||
+              (Math.abs(x - gcx2) < tw + 10 && ly - 14 < gcy2 + ringR + 34);
+            // The leader stops just above the roofs under it, so it never strikes through
+            // a building or landmark on its way down to the horizon.
+            const leadEnd = Math.min(l.hy - 8, l.hy - skylineAt(sk, x + 0.5, 1.5) - 4);
+            ctx.strokeStyle = "rgba(255,255,255,0.3)";
+            if (blocked || leadEnd > ly + 12) {
+              ctx.beginPath();
+              ctx.moveTo(x + 0.5, blocked ? l.hy + 8 : ly + 8);
+              ctx.lineTo(x + 0.5, blocked ? l.hy + 30 : leadEnd);
+              ctx.stroke();
+            }
+            ctx.save();
+            ctx.shadowColor = "rgba(0,0,0,0.7)";
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = "rgba(255,255,255,0.95)";
+            ctx.fillText(text, x, blocked ? l.hy + 44 : ly);
+            ctx.restore();
+            ctx.fillStyle = "rgba(255,255,255,0.95)";
+            ctx.fillText(text, x, blocked ? l.hy + 44 : ly);
+            const yy = blocked ? l.hy + 44 : ly;
+            skyLabels.push({ l: x - tw, t: yy - 9, r: x + tw, b: yy + 6 });
+          }
+          if (p.day.noonAlt > 0) {
+            const x = (mOf(p.day.noon) / 1440) * W,
+              y0 = yFor(l, p.day.noonAlt);
+            // Near midday the sun sits on the label's spot: lift the label clear of its glow.
+            let y = Math.abs(sx - x) < 150 && p.alt > -0.833 ? Math.min(y0, sy - 22) : y0;
+            // Clear of the skyline's roofs and landmarks under the label
+            y = Math.min(y, l.hy - skylineAt(sk, x, 72) - 6);
+            ctx.save();
+            ctx.shadowColor = "rgba(0,0,0,0.7)";
+            ctx.shadowBlur = 8;
+            ctx.fillStyle = "rgba(255,255,255,0.95)";
+            ctx.fillText(
+              `Solar noon ${S.at(tz, p.day.noon)} · ${p.day.noonAlt.toFixed(1).replace("-", "−")}°`,
+              x,
+              y - 18,
+            );
+            ctx.restore();
+            ctx.fillStyle = "rgba(255,255,255,0.95)";
+            const noonText = `Solar noon ${S.at(tz, p.day.noon)} · ${p.day.noonAlt.toFixed(1).replace("-", "−")}°`;
+            ctx.fillText(noonText, x, y - 18);
+            const nw = ctx.measureText(noonText).width / 2;
+            skyLabels.push({ l: x - nw, t: y - 27, r: x + nw, b: y - 12 });
+          }
+
+          if (!sk) drawSunDisc();
+          ctx.strokeStyle = "rgba(255,255,255,0.35)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(sx) + 0.5, sy + (sunUp ? 17 : 10));
+          ctx.lineTo(Math.round(sx) + 0.5, l.strip + 6 + l.extra);
+          ctx.stroke();
+
+          const sh = 6;
+          for (let m = 0; m < 1440; m += 2) {
+            ctx.fillStyle = BAND(altAt(p.loc, m + 1));
+            ctx.fillRect((m / 1440) * W, l.strip, W / 720 + 0.6, sh);
+          }
+          ctx.fillStyle = "rgba(255,255,255,0.6)";
+          ctx.font = `600 10px ${FONT}`;
+          for (let h = 0; h <= 24; h += 3) {
+            const x = (h / 24) * W;
+            const lw = 34;
+            let lc = h === 0 ? x + 8 + lw / 2 : h === 24 ? x - 8 - lw / 2 : x;
+            // Step aside from the "now" line rather than sit under it
+            const clear = lw / 2 + 10;
+            if (Math.abs(lc - sx) < clear) {
+              const side = h === 24 ? -1 : h === 0 ? 1 : lc >= sx ? 1 : -1;
+              lc = sx + side * clear;
+              if (lc + lw / 2 > W - 4 || lc - lw / 2 < 4) lc = sx - side * clear;
+            }
+            ctx.textAlign = "center";
+            ctx.fillText(String(h % 24).padStart(2, "0") + ":00", lc, l.strip - 8);
+          }
+          // Other places, each on this place's clock: a thin strip of its own day and night,
+          // with its sun at this moment. The sky above stays this place's alone.
+          const tz0 = p.loc.tz;
+          c.locs.slice(1).forEach((o, k) => {
+            const base = l.strip + sh + 15 + k * STRIP_UNIT;
+            const by = base + 4;
+            for (let m = 0; m < 1440; m += 2) {
+              ctx.fillStyle = BAND(altAt(o.loc, m + 1));
+              ctx.fillRect((m / 1440) * W, by, W / 720 + 0.6, 4);
+            }
+            // Sunrise and sunset that fall within this day, in this place's time
+            const evs = [];
+            let prev = altAt(o.loc, 0);
+            for (let m = 2; m <= 1440; m += 2) {
+              const a = altAt(o.loc, m);
+              if ((prev < -0.833) !== (a < -0.833)) {
+                let lo = m - 2,
+                  hi = m;
+                for (let it = 0; it < 18; it++) {
+                  const mid = (lo + hi) / 2;
+                  if ((altAt(o.loc, mid) < -0.833) === (prev < -0.833)) lo = mid;
+                  else hi = mid;
+                }
+                evs.push(`${a > prev ? "rises" : "sets"} ${S.at(tz0, dayStart + ((lo + hi) / 2) * 60000)}`);
+              }
+              prev = a;
+            }
+            const note = evs.length
+              ? evs.join(" · ")
+              : altAt(o.loc, 720) > 0
+                ? "sun up all day"
+                : "sun down all day";
+            ctx.textAlign = "left";
+            ctx.font = `600 11px ${FONT}`;
+            ctx.fillStyle = o.color;
+            ctx.fillText(o.loc.name, 8, base);
+            const nw = ctx.measureText(o.loc.name).width;
+            ctx.font = `500 11px ${FONT}`;
+            ctx.fillStyle = "rgba(255,255,255,0.65)";
+            ctx.fillText(`on ${p.loc.name} time · ${note}`, 8 + nw + 6, base);
+            const up = o.alt > -0.833;
+            ctx.fillStyle = up ? "#fff" : "rgba(10,14,30,0.95)";
+            ctx.strokeStyle = o.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(sx, by + 2, 4.5, 0, 7);
+            ctx.fill();
+            ctx.stroke();
+          });
+
+          let lx = W - 16;
+          ctx.textAlign = "right";
+          ctx.font = `500 11px ${FONT}`;
+          for (const [, col, name] of [...BANDS].reverse()) {
+            ctx.fillStyle = "rgba(255,255,255,0.62)";
+            ctx.fillText(name, lx, l.strip + 25 + l.extra);
+            lx -= ctx.measureText(name).width + 8;
+            ctx.fillStyle = col;
+            ctx.fillRect(lx - 8, l.strip + 17 + l.extra, 8, 8);
+            ctx.strokeStyle = "rgba(255,255,255,0.45)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(lx - 7.5, l.strip + 17.5 + l.extra, 7, 7);
+            lx -= 22;
+          }
+          ctx.fillStyle = "#fff";
+          ctx.beginPath();
+          ctx.arc(sx, l.strip + sh / 2, 6, 0, 7);
+          ctx.fill();
+          ctx.fillStyle = "rgba(10,14,30,0.9)";
+          ctx.beginPath();
+          ctx.arc(sx, l.strip + sh / 2, 2.5, 0, 7);
+          ctx.fill();
+          ctx.textAlign = "left";
+        }
+
+        /* =========================================================
+     Globe (Concept C) with the year ring (Concept B)
+     ========================================================= */
+        const gcv = $("globe"),
+          gx = gcv.getContext("2d");
+        const view = { lon: 0, lat: 0, user: false };
+        const mask = (() => {
+          const bin = atob(WORLD_MASK.data);
+          const u = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+          return u;
+        })();
+        const rowBytes = WORLD_MASK.w / 8;
+        const isLand = (lat, lon) => {
+          const col =
+            Math.floor(((lon + 180) / 360) * WORLD_MASK.w) % WORLD_MASK.w;
+          const row = Math.min(
+            WORLD_MASK.h - 1,
+            Math.floor(((90 - lat) / 180) * WORLD_MASK.h),
+          );
+          return (mask[row * rowBytes + (col >> 3)] >> (7 - (col & 7))) & 1;
+        };
+        // Land as a smooth coverage value: bilinear over the 0.5° mask, sharpened, so coastlines are clean, not stepped.
+        const LW = WORLD_MASK.w,
+          LH = WORLD_MASK.h;
+        const land = new Uint8Array(LW * LH);
+        for (let r = 0; r < LH; r++)
+          for (let q = 0; q < LW; q++)
+            land[r * LW + q] = (mask[r * rowBytes + (q >> 3)] >> (7 - (q & 7))) & 1;
+        function landAt(latDeg, lonDeg) {
+          const fx = ((lonDeg + 180) / 360) * LW - 0.5,
+            fy = ((90 - latDeg) / 180) * LH - 0.5;
+          const x0 = Math.floor(fx),
+            y0 = Math.floor(fy),
+            tx = fx - x0,
+            ty = fy - y0;
+          const X0 = ((x0 % LW) + LW) % LW,
+            X1 = (X0 + 1) % LW;
+          const Y0 = Math.max(0, Math.min(LH - 1, y0)),
+            Y1 = Math.max(0, Math.min(LH - 1, y0 + 1));
+          const v =
+            (land[Y0 * LW + X0] * (1 - tx) + land[Y0 * LW + X1] * tx) * (1 - ty) +
+            (land[Y1 * LW + X0] * (1 - tx) + land[Y1 * LW + X1] * tx) * ty;
+          const t = Math.max(0, Math.min(1, (v - 0.3) / 0.4));
+          return t * t * (3 - 2 * t);
+        }
+        function project(lat, lon) {
+          const l0 = view.lon * RAD,
+            p0 = view.lat * RAD;
+          return {
+            x: Math.cos(lat) * Math.sin(lon - l0),
+            y:
+              Math.cos(p0) * Math.sin(lat) -
+              Math.sin(p0) * Math.cos(lat) * Math.cos(lon - l0),
+            z:
+              Math.sin(p0) * Math.sin(lat) +
+              Math.cos(p0) * Math.cos(lat) * Math.cos(lon - l0),
+          };
+        }
+        const sunAltAt = (lat, lon, ss) =>
+          Math.asin(
+            Math.sin(lat) * Math.sin(ss.lat * RAD) +
+              Math.cos(lat) *
+                Math.cos(ss.lat * RAD) *
+                Math.cos(lon - ss.lon * RAD),
+          ) / RAD;
+
+        // The globe is rendered pixel by pixel at the screen's own resolution, then cached
+        // until the view, the sun or the size changes.
+        const OCEAN_DAY = [30, 84, 148],
+          OCEAN_NIGHT = [6, 10, 26],
+          LAND_DAY = [182, 176, 146],
+          LAND_NIGHT = [44, 52, 80],
+          TWI = [232, 136, 92];
+        const shade = document.createElement("canvas");
+        const shx = shade.getContext("2d");
+        let shadeKey = "";
+        function renderGlobe(ss, R, scale) {
+          const N = Math.max(40, Math.round(2 * R * gs * dpr * scale));
+          const key = [N, view.lon.toFixed(2), view.lat.toFixed(2), ss.lat.toFixed(2), ss.lon.toFixed(2)].join("|");
+          if (key === shadeKey) return;
+          shadeKey = key;
+          shade.width = shade.height = N;
+          const img = shx.createImageData(N, N);
+          const px = img.data;
+          const p0 = view.lat * RAD,
+            l0 = view.lon * RAD;
+          const sp0 = Math.sin(p0),
+            cp0 = Math.cos(p0);
+          const sd = Math.sin(ss.lat * RAD),
+            cd = Math.cos(ss.lat * RAD),
+            ls = ss.lon * RAD;
+          const edge = N / 2;
+          for (let j = 0; j < N; j++) {
+            const y = 1 - ((j + 0.5) / N) * 2;
+            for (let i = 0; i < N; i++) {
+              const x = ((i + 0.5) / N) * 2 - 1;
+              const rho = Math.hypot(x, y);
+              const a = Math.max(0, Math.min(1, (1 - rho) * edge + 0.5));
+              if (a <= 0) continue;
+              const c = Math.asin(Math.min(1, rho)),
+                sc = Math.sin(c),
+                cc = Math.cos(c);
+              const lat = Math.asin(cc * sp0 + (rho ? (y * sc * cp0) / rho : 0));
+              const lon = l0 + Math.atan2(x * sc, rho * cp0 * cc - y * sp0 * sc);
+              let lonDeg = (lon / RAD) % 360;
+              if (lonDeg >= 180) lonDeg -= 360;
+              if (lonDeg < -180) lonDeg += 360;
+              const sl = Math.sin(lat),
+                cl = Math.cos(lat);
+              const alt = Math.asin(sl * sd + cl * cd * Math.cos(lon - ls)) / RAD;
+              const cover = landAt(lat / RAD, lonDeg);
+              const day = Math.max(0, Math.min(1, (alt + 6) / 12)) ** 1.2;
+              const tw = Math.max(0, 1 - Math.abs(alt + 2) / 6) * 0.38;
+              const lit =
+                (0.62 + 0.38 * Math.max(0, Math.sin(alt * RAD))) * (0.6 + 0.4 * cc);
+              const k = (j * N + i) * 4;
+              for (let ch = 0; ch < 3; ch++) {
+                const night = OCEAN_NIGHT[ch] + (LAND_NIGHT[ch] - OCEAN_NIGHT[ch]) * cover;
+                const dayc = OCEAN_DAY[ch] + (LAND_DAY[ch] - OCEAN_DAY[ch]) * cover;
+                let v = night + (dayc - night) * day;
+                v = v + (TWI[ch] - v) * tw;
+                px[k + ch] = v * lit;
+              }
+              px[k + 3] = a * 255;
+            }
+          }
+          shx.putImageData(img, 0, 0);
+        }
+
+        let ringRot = null,
+          ringRaf = null;
+        function drawGlobe(c) {
+          const pd = GPAD(),
+            BW = GLOBE.w + 2 * pd.x,
+            BH = GLOBE.h + 2 * pd.y;
+          const R = GLOBE.R,
+            ox = BW / 2,
+            oy = BH / 2;
+          gx.setTransform(dpr * gs, 0, 0, dpr * gs, 0, 0);
+          gx.clearRect(0, 0, BW, BH);
+          const ss = c.subsolar;
+          const p = c.locs[0];
+          if (!view.user) {
+            view.lon = p.loc.lon;
+            view.lat = Math.max(-40, Math.min(40, p.loc.lat * 0.55));
+          }
+
+          // Year ring: one tick per day, length = daylight. The selected date sits at the top.
+          const info = yearInfo(p.loc, c.date.y);
+          const doy = Math.round(
+            (Date.UTC(c.date.y, c.date.m - 1, c.date.d) -
+              Date.UTC(c.date.y, 0, 1)) /
+              S.DAY,
+          );
+          const target = -Math.PI / 2 - (doy / info.n) * Math.PI * 2;
+          if (ringRot === null) ringRot = target;
+          let diff = Math.atan2(
+            Math.sin(target - ringRot),
+            Math.cos(target - ringRot),
+          );
+          ringRot += diff * 0.25;
+          if (Math.abs(diff) < 0.002) ringRot = target;
+          const ang = (i) => ringRot + (i / info.n) * Math.PI * 2;
+          const span = info.maxDl - info.minDl;
+          gx.lineCap = "round";
+          // Ticks stay at least 2.6 screen px apart and 1.1 px wide at every globe scale:
+          // a smaller globe draws every second or third day rather than a grey blur.
+          const tickGap = (2 * Math.PI * GLOBE.ringIn * gs) / info.n;
+          const tickStep = Math.max(1, Math.ceil(2.6 / tickGap));
+          info.yd.forEach((d, i) => {
+            if (i !== doy && (i - doy) % tickStep !== 0) return;
+            const a = ang(i);
+            const len = 4 + (d.daylight / S.DAY) * GLOBE.ringLen;
+            const t = span > 0 ? (d.daylight - info.minDl) / span : 0.5;
+            gx.strokeStyle =
+              i === doy
+                ? "#ffffff"
+                : K.rgb(K.mix([96, 132, 220], [255, 196, 110], t), 0.8);
+            gx.lineWidth = (i === doy ? 2.4 : 1.1) / gs;
+            const r0 = GLOBE.ringIn - (i === doy ? 3 : 0),
+              r1 = GLOBE.ringIn + len + (i === doy ? 4 : 0);
+            gx.beginPath();
+            gx.moveTo(ox + Math.cos(a) * r0, oy + Math.sin(a) * r0);
+            gx.lineTo(ox + Math.cos(a) * r1, oy + Math.sin(a) * r1);
+            gx.stroke();
+          });
+          // Midnight sun and polar night spans, as arcs just past the tips of their ticks
+          for (const [runs, col, rArc] of [
+            [info.midnightSun, "rgba(255,214,140,0.9)", GLOBE.ringIn + GLOBE.ringLen + 9],
+            [info.polarNight, "rgba(140,160,255,0.95)", GLOBE.ringIn + 9],
+          ]) {
+            gx.strokeStyle = col;
+            gx.lineWidth = 2;
+            for (const [s0, s1] of runs) {
+              gx.beginPath();
+              gx.arc(ox, oy, rArc, ang(s0), ang(s1 + 1));
+              gx.stroke();
+            }
+          }
+          // Start and end dates of each span, in the span's colour
+          gx.textBaseline = "middle";
+          gx.textAlign = "center";
+          gx.font = `600 ${(10.5 / gs).toFixed(1)}px ${FONT}`;
+          // Each label sits just beyond the end of its arc, pushed out by its own
+          // half-extent along the radius so it never touches the arc or the ticks.
+          const spanFs = 10.5 / gs;
+          const spanLabels = [];
+          for (const [runs, col, rArc] of [
+            [info.midnightSun, "#ffd68c", GLOBE.ringIn + GLOBE.ringLen + 9],
+            [info.polarNight, "#a9b6ff", GLOBE.ringIn + 9],
+          ]) {
+            for (const [s0, s1] of runs) {
+              if (s1 - s0 + 1 >= info.n) continue;
+              for (const [idx, at] of [[s0, ang(s0)], [s1, ang(s1 + 1)]]) {
+                const dd = info.yd[((idx % info.n) + info.n) % info.n];
+                const t = `${dd.d} ${App.MON[dd.m - 1].toUpperCase()}`;
+                const hw = gx.measureText(t).width / 2 + 4 / gs,
+                  hh = spanFs * 0.75;
+                const rLab =
+                  rArc + 4 / gs + hw * Math.abs(Math.cos(at)) + hh * Math.abs(Math.sin(at));
+                spanLabels.push([t, ox + Math.cos(at) * rLab, oy + Math.sin(at) * rLab, col]);
+              }
+            }
+          }
+          // Ring labels sit on a dark backing so they read on day and dawn skies too.
+          // A label that would sit on the sun's path in the sky behind, or on a sunrise, sunset
+          // or noon label, slides along beside the ring (sideways under or over it, up or down
+          // beside it) until both are clear.
+          const gpos = GLOBE_POS();
+          const onPath = (l0, t0, w0, h0) => {
+            const L = gpos.left + l0 * gs - 5,
+              T = gpos.top + t0 * gs - 5,
+              Rr = L + w0 * gs + 10,
+              B = T + h0 * gs + 10;
+            return (
+              skyPath.some(([px, py]) => px > L && px < Rr && py > T && py < B) ||
+              skyLabels.some((b) => b.l < Rr && b.r > L && b.t < B && b.b > T)
+            );
+          };
+          const ringLabel = (t, x, y, col, fs) => {
+            const w = gx.measureText(t).width,
+              padX = 4 / gs,
+              h = fs * 1.45;
+            const across = gx.textAlign === "center";
+            for (const k of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6]) {
+              const dx = across ? (k * 12) / gs : 0,
+                dy = across ? 0 : (k * 8) / gs;
+              const lx0 = (gx.textAlign === "left" ? x : gx.textAlign === "right" ? x - w : x - w / 2) + dx;
+              if (lx0 - padX < 2 || lx0 + w + padX > BW - 2) continue;
+              if (!onPath(lx0 - padX, y + dy - h / 2, w + padX * 2, h)) {
+                x += dx;
+                y += dy;
+                break;
+              }
+            }
+            const lx =
+              gx.textAlign === "left" ? x : gx.textAlign === "right" ? x - w : x - w / 2;
+            gx.save();
+            gx.fillStyle = "rgba(8,12,30,0.55)";
+            gx.beginPath();
+            gx.roundRect(lx - padX, y - h / 2, w + padX * 2, h, h / 2);
+            gx.fill();
+            gx.fillStyle = col;
+            gx.fillText(t, x, y);
+            gx.restore();
+          };
+          // Solstices (filled diamonds) and equinoxes (outlined), with short labels
+          const rfs = 10.5 / gs;
+          gx.font = `600 ${rfs.toFixed(1)}px ${FONT}`;
+          gx.textAlign = "center";
+          for (const [t, x, y, col] of spanLabels) ringLabel(t, x, y, col, rfs);
+          gx.textBaseline = "middle";
+          let nearSelected = false;
+          for (const e of info.events) {
+            const lp = S.localParts(p.loc.tz, e.t);
+            const i = Math.round(
+              (Date.UTC(lp.y, lp.m - 1, lp.d) - Date.UTC(c.date.y, 0, 1)) /
+                S.DAY,
+            );
+            // The pointer marks the selected date and always shows, unless the selected date is
+            // this solstice or equinox. A marker closer than 16 screen px to it is eased along
+            // the ring to 16 px, on its own side, so the two never touch at any globe size.
+            let a = ang(i);
+            if (i === doy) nearSelected = true;
+            else {
+              const rr = (GLOBE.ringIn + GLOBE.ringLen + 14) * gs;
+              const arcPx = (Math.abs(i - doy) * 2 * Math.PI * rr) / info.n;
+              if (arcPx < 16) a = ang(doy) + Math.sign(i - doy) * (16 / rr);
+            }
+            const inSun = info.midnightSun.some(
+              ([s0, s1]) => ((i - s0 + info.n) % info.n) <= s1 - s0,
+            );
+            const r = GLOBE.ringIn + GLOBE.ringLen + (inSun ? 20 : 14);
+            const x = ox + Math.cos(a) * r,
+              y = oy + Math.sin(a) * r;
+            const sol = e.kind === "june" || e.kind === "december";
+            gx.save();
+            gx.translate(x, y);
+            gx.rotate(Math.PI / 4);
+            if (sol) {
+              gx.fillStyle = "#ffd28a";
+              const ds = 3.5 / Math.max(gs, 0.6); // markers keep their screen size
+              gx.fillRect(-ds, -ds, 2 * ds, 2 * ds);
+            } else {
+              gx.strokeStyle = "#ffffff";
+              gx.lineWidth = 1;
+              const ds = 3 / Math.max(gs, 0.6);
+              gx.lineWidth = 1 / gs;
+              gx.strokeRect(-ds, -ds, 2 * ds, 2 * ds);
+            }
+            gx.restore();
+            // Side labels keep a 7 px gap from their marker at every scale; top and bottom
+            // labels clear theirs by the text's own height.
+            const lr =
+              r +
+              (7 / gs) * Math.abs(Math.cos(a)) +
+              (7 + 0.62 * rfs) * Math.abs(Math.sin(a));
+            const tx = ox + Math.cos(a) * lr,
+              ty = oy + Math.sin(a) * lr;
+            const label = `${lp.d} ${App.MON[lp.m - 1].toUpperCase()}`;
+            gx.textAlign =
+              Math.cos(a) > 0.35
+                ? "left"
+                : Math.cos(a) < -0.35
+                  ? "right"
+                  : "center";
+            // Near the top, where the selected date's pointer is, set the label beside its
+            // marker, away from the pointer, so it is not read as the selected date.
+            const offTop = i - doy;
+            let txx = null;
+            if (offTop !== 0 && Math.abs(offTop) < 30 && Math.sin(a) < -0.9) {
+              gx.textAlign = offTop > 0 ? "left" : "right";
+              txx = x + (offTop > 0 ? 8 : -8) / gs;
+            }
+            const fx = txx ?? tx,
+              fy = txx === null ? ty : y;
+            const w = gx.measureText(label).width;
+            const lx =
+              gx.textAlign === "left"
+                ? fx
+                : gx.textAlign === "right"
+                  ? fx - w
+                  : fx - w / 2;
+            if (lx < 2 || lx + w > BW - 2 || fy < 6 || fy > BH - 6)
+              continue;
+            ringLabel(label, fx, fy, sol ? "#ffd28a" : "rgba(255,255,255,0.92)", rfs);
+          }
+          // Pointer for the selected date, left out when a solstice or equinox marker sits there
+          const topR = GLOBE.ringIn + GLOBE.ringLen + 8;
+          gx.fillStyle = nearSelected ? "rgba(0,0,0,0)" : "#fff";
+          gx.beginPath();
+          // Same screen size at every globe scale
+          const pk = 1 / Math.max(gs, 0.6);
+          gx.moveTo(ox, oy - topR + 6);
+          gx.lineTo(ox - 4.5 * pk, oy - topR + 6 - 8 * pk);
+          gx.lineTo(ox + 4.5 * pk, oy - topR + 6 - 8 * pk);
+          gx.closePath();
+          gx.fill();
+
+          // Atmosphere
+          let g = gx.createRadialGradient(ox, oy, R * 0.97, ox, oy, R * 1.12);
+          g.addColorStop(0, "rgba(110,170,255,0.35)");
+          g.addColorStop(1, "rgba(110,170,255,0)");
+          gx.fillStyle = g;
+          gx.beginPath();
+          gx.arc(ox, oy, R * 1.12, 0, 7);
+          gx.fill();
+
+          renderGlobe(ss, R, drag ? 0.5 : 1);
+          gx.save();
+          gx.imageSmoothingEnabled = true;
+          gx.imageSmoothingQuality = "high";
+          gx.drawImage(shade, ox - R, oy - R, R * 2, R * 2);
+          gx.beginPath();
+          gx.arc(ox, oy, R, 0, 7);
+          gx.clip();
+          // Faint graticule every 30°, so the globe reads as a sphere when it is all night
+          gx.strokeStyle = "rgba(255,255,255,0.07)";
+          gx.lineWidth = 0.6;
+          const trace = (fn) => {
+            gx.beginPath();
+            let on = false;
+            for (let t = 0; t <= 180; t += 3) {
+              const [la, lo] = fn(t);
+              const q = project(la * RAD, lo * RAD);
+              if (q.z <= 0) {
+                on = false;
+                continue;
+              }
+              const x = ox + q.x * R,
+                y = oy - q.y * R;
+              on ? gx.lineTo(x, y) : gx.moveTo(x, y);
+              on = true;
+            }
+            gx.stroke();
+          };
+          for (let la = -60; la <= 60; la += 30) trace((t) => [la, t * 2 - 180]);
+          for (let lo = -180; lo < 180; lo += 30) trace((t) => [t - 90, lo]);
+          for (const city of window.CITIES) {
+            const lat = city.lat * RAD,
+              lon = city.lon * RAD;
+            const q = project(lat, lon);
+            if (q.z <= 0.05) continue;
+            const night = Math.max(
+              0,
+              Math.min(1, (-sunAltAt(lat, lon, ss) - 2) / 8),
+            );
+            if (!night) continue;
+            const x = ox + q.x * R,
+              y = oy - q.y * R;
+            g = gx.createRadialGradient(x, y, 0, x, y, 3.5);
+            g.addColorStop(0, `rgba(255,220,160,${0.8 * night})`);
+            g.addColorStop(1, "rgba(255,190,120,0)");
+            gx.fillStyle = g;
+            gx.beginPath();
+            gx.arc(x, y, 3.5, 0, 7);
+            gx.fill();
+          }
+          // Terminator
+          const s = [
+            Math.cos(ss.lat * RAD) * Math.cos(ss.lon * RAD),
+            Math.cos(ss.lat * RAD) * Math.sin(ss.lon * RAD),
+            Math.sin(ss.lat * RAD),
+          ];
+          const u0 = Math.abs(s[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+          const cross = (a, b) => [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+          ];
+          const norm = (v) => {
+            const n = Math.hypot(...v);
+            return v.map((x) => x / n);
+          };
+          const u = norm(cross(s, u0)),
+            v = cross(s, u);
+          gx.strokeStyle = "rgba(255,200,140,0.55)";
+          gx.lineWidth = 0.8;
+          gx.beginPath();
+          let on = false;
+          for (let t = 0; t <= 360; t += 3) {
+            const ct = Math.cos(t * RAD),
+              st = Math.sin(t * RAD);
+            const pv = [0, 1, 2].map((k) => u[k] * ct + v[k] * st);
+            const q = project(Math.asin(pv[2]), Math.atan2(pv[1], pv[0]));
+            if (q.z <= 0) {
+              on = false;
+              continue;
+            }
+            const x = ox + q.x * R,
+              y = oy - q.y * R;
+            on ? gx.lineTo(x, y) : gx.moveTo(x, y);
+            on = true;
+          }
+          gx.stroke();
+          gx.restore();
+
+          // Place pins, named. Places on the far side are left out until the globe is turned.
+          const pins = [];
+          c.locs.forEach((o, i) => {
+            const q = project(o.loc.lat * RAD, o.loc.lon * RAD);
+            if (q.z <= 0) return; // on the far side: drag the globe to bring it round
+            const x = ox + q.x * R,
+              y = oy - q.y * R;
+            pins.push({ o, i, x, y });
+            gx.fillStyle = o.color;
+            gx.strokeStyle = "rgba(0,0,0,0.7)";
+            gx.lineWidth = 1;
+            gx.beginPath();
+            gx.arc(x, y, 3.5, 0, 7);
+            gx.fill();
+            gx.stroke();
+            if (i === 0) {
+              gx.strokeStyle = o.color;
+              gx.lineWidth = 1.2;
+              gx.beginPath();
+              gx.arc(x, y, 7.5, 0, 7);
+              gx.stroke();
+            }
+          });
+          // Each name carries a dot in its pin's colour, so it can be read as its own place's
+          // wherever it sits. It goes beside its own pin, on the disc (never over the year
+          // ring), clear of every other pin and name, and nearer its own pin than any other.
+          // Failing that it takes any clear spot on the disc with a thin line back to its pin;
+          // only as a last resort does it leave the disc.
+          const fs = 11 / gs;
+          gx.font = `600 ${fs.toFixed(1)}px ${FONT}`;
+          gx.textBaseline = "middle";
+          const placed = pins.map(({ x, y }) => ({ l: x - 5, t: y - 5, r: x + 5, b: y + 5 }));
+          const onDisc = (b) =>
+            [[b.l, b.t], [b.r, b.t], [b.l, b.b], [b.r, b.b]].every(([qx, qy]) => Math.hypot(qx - ox, qy - oy) < R - 2);
+          const distTo = (b, px, py) => Math.hypot(Math.max(b.l - px, 0, px - b.r), Math.max(b.t - py, 0, py - b.b));
+          for (const { o, i, x, y } of pins) {
+            const dotR = fs * 0.3,
+              dotW = dotR * 2 + fs * 0.35;
+            const w = gx.measureText(o.loc.name).width + dotW;
+            const own = placed[pins.findIndex((p2) => p2.o === o)];
+            const others = pins.filter((p2) => p2.o !== o);
+            const candidate = (dx, dy, al, strict = true) => {
+              const tx = x + dx,
+                ty = y + dy;
+              const l = al === "left" ? tx : al === "right" ? tx - w : tx - w / 2;
+              const box = { l: l - 4, t: ty - fs * 0.62, r: l + w + 4, b: ty + fs * 0.62 };
+              const mine = distTo(box, x, y);
+              const clear =
+                !placed.some((b) => b !== own && box.l < b.r && box.r > b.l && box.t < b.b && box.b > b.t) &&
+                (!strict || others.every((p2) => distTo(box, p2.x, p2.y) > mine + 4));
+              return clear ? { tx, ty, al, box, inside: onDisc(box), far: Math.hypot(dx, dy), strict } : null;
+            };
+            let pick = null;
+            const base = i === 0 ? 11 : 7;
+            // First pass: nearest to its own pin. Second pass, for a crowded edge of the disc:
+            // any clear spot on the disc, always tied to its pin by a line.
+            for (const [strict, extras] of [
+              [true, [0, 8, 16, 26, 38]],
+              [false, [0, 8, 16, 26, 38, 52, 68]],
+            ]) {
+            for (const extra of extras) {
+              const off = base + extra,
+                dv = off + fs * 0.6,
+                dd = off * 0.75;
+              const tries = [
+                [off, 0, "left"],
+                [-off, 0, "right"],
+                [0, -dv, "center"],
+                [0, dv, "center"],
+                [dd, -dd - fs * 0.3, "left"],
+                [-dd, -dd - fs * 0.3, "right"],
+                [dd, dd + fs * 0.3, "left"],
+                [-dd, dd + fs * 0.3, "right"],
+              ];
+              for (const [dx, dy, al] of tries) {
+                const cnd = candidate(dx, dy, al, strict);
+                if (cnd && cnd.inside) {
+                  pick = cnd;
+                  break;
+                }
+              }
+              if (pick) break;
+            }
+            if (pick) break;
+            }
+            // Still nothing: search the whole disc for the clear spot nearest the pin
+            if (!pick) {
+              for (let ty = oy - R; ty <= oy + R; ty += fs * 0.5)
+                for (let tx = ox - R; tx <= ox + R; tx += 3) {
+                  const cnd = candidate(tx - x, ty - y, "left", false);
+                  if (cnd && cnd.inside && (!pick || cnd.far < pick.far)) pick = cnd;
+                }
+            }
+            // Last resort: beside its own pin even if that reaches the ring
+            if (!pick) pick = candidate(base, 0, "left") || candidate(-base, 0, "right");
+            if (!pick) continue;
+            placed.push(pick.box);
+            if (pick.far > base + 10 || !pick.strict) {
+              // A thin line back to the pin, from the label's nearest edge
+              const nx = Math.max(pick.box.l, Math.min(x, pick.box.r)),
+                ny = Math.max(pick.box.t, Math.min(y, pick.box.b));
+              gx.strokeStyle = "rgba(255,255,255,0.55)";
+              gx.lineWidth = 1 / gs;
+              gx.beginPath();
+              gx.moveTo(x, y);
+              gx.lineTo(nx, ny);
+              gx.stroke();
+            }
+            gx.fillStyle = "rgba(4,8,20,0.6)";
+            gx.beginPath();
+            gx.roundRect(pick.box.l, pick.box.t, pick.box.r - pick.box.l, pick.box.b - pick.box.t, 4);
+            gx.fill();
+            const tl = pick.box.l + 4;
+            gx.fillStyle = o.color;
+            gx.beginPath();
+            gx.arc(tl + dotR, pick.ty, dotR, 0, 7);
+            gx.fill();
+            gx.textAlign = "left";
+            gx.fillStyle = "#fff";
+            gx.fillText(o.loc.name, tl + dotW, pick.ty);
+          }
+
+          cancelAnimationFrame(ringRaf);
+          if (ringRot !== target)
+            ringRaf = requestAnimationFrame(() =>
+              drawGlobe(App.state.computed),
+            );
+        }
+
+        let drag = null;
+        gcv.addEventListener("pointerdown", (e) => {
+          gcv.setPointerCapture(e.pointerId);
+          drag = { x: e.clientX, y: e.clientY, lon: view.lon, lat: view.lat };
+          view.user = true;
+        });
+        gcv.addEventListener("pointermove", (e) => {
+          if (!drag) return;
+          view.lon = drag.lon - (e.clientX - drag.x) * 0.5;
+          view.lat = Math.max(
+            -80,
+            Math.min(80, drag.lat + (e.clientY - drag.y) * 0.5),
+          );
+          drawGlobe(App.state.computed);
+        });
+        gcv.addEventListener("pointerup", () => {
+          drag = null;
+          drawGlobe(App.state.computed);
+        });
+        gcv.addEventListener("dblclick", () => {
+          view.user = false;
+          App.update();
+        });
+
+        /* =========================================================
+     Text
+     ========================================================= */
+        const moonSvg = (f) => {
+          const k = Math.cos(2 * Math.PI * f),
+            rx = Math.abs(k) * 9,
+            waxing = f < 0.5;
+          const outer = waxing ? 1 : 0,
+            inner = k > 0 ? (waxing ? 0 : 1) : waxing ? 1 : 0;
+          return `<svg class="moonglyph" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="rgba(255,255,255,0.14)"/><path d="M10 1 A9 9 0 0 ${outer} 10 19 A${rx} 9 0 0 ${inner} 10 1Z" fill="#f3eedf"/></svg>`;
+        };
+        const riseText = (d, tz, which) => {
+          const t = which === "rise" ? d.sunrise : d.sunset;
+          return t ? S.at(tz, t) : "None";
+        };
+        // Why there is no sunrise or sunset, shown under "None" so values stay one size.
+        const polarWhy = (d) => (d.polar === "day" ? "Sun up all day" : d.polar === "night" ? "Polar night" : "");
+        // Why a light band never happens today, from how high and low the sun gets.
+        const bandWhy = (d, lo, hi) =>
+          d.midnightAlt >= hi
+            ? d.polar === "day" ? "Sun up all day" : "Sun not low enough"
+            : d.noonAlt <= lo
+              ? d.polar === "night" ? "Polar night" : "Sun not high enough"
+              : "";
+        // In a time-range cell "None" is set at the range size, like the ranges beside it.
+        const noneHtml = (sub) => `<div class="pair">None</div>${sub ? `<div class="sub">${sub}</div>` : ""}`;
+        const pairHtml = (b, sub) =>
+          !b.single && !b.morning && !b.evening
+            ? noneHtml(sub)
+            : b.single
+            ? `<div class="pair">${b.single}</div><div class="sub">One period around ${b.night ? "midnight" : "midday"}</div>`
+            : `<div class="pair"><span>Morning</span>${b.morning || "None"}</div><div class="pair"><span>Evening</span>${b.evening || "None"}</div>`;
+        const gap = (ms) => {
+          const m = Math.round(ms / 60000);
+          return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+        };
+        const dayLen = (d) => S.duration(d.daylight);
+        const SOL_DAY = new Map(); // daylight on solstice dates, by place and local date
+
+        /** A place's skyline drawn small across a tile's time axis (span px wide from x0),
+            wrapped round at the edges like the 24 hours it stands for. kh stretches it upwards. */
+        const tileSkyCache = new Map();
+        function tileSkyline(x, id, pal, alt, x0, span, hy, kh) {
+          const src = window.SKYLINES && (window.SKYLINES[id] || window.SKYLINES.generic);
+          if (!src) return false;
+          if (!tileSkyCache.has(id)) {
+            const mk = (list) => list.map((q) => ({ path: new Path2D(q.d), rule: q.rule }));
+            tileSkyCache.set(id, { far: mk(src.far), near: mk(src.near), mark: mk(src.mark) });
+          }
+          const L = tileSkyCache.get(id);
+          const s = span / src.w,
+            dark = [4, 6, 16];
+          x.save();
+          // After dusk the city lights the low sky behind it, so its outline still reads
+          const glowN = Math.max(0, Math.min(1, (-alt - 6) / 3));
+          if (glowN > 0) {
+            const gh = src.h * s * kh * 1.4;
+            const gg = x.createLinearGradient(0, hy - gh, 0, hy);
+            gg.addColorStop(0, "rgba(150,150,190,0)");
+            gg.addColorStop(0.6, `rgba(150,145,185,${0.14 * glowN})`);
+            gg.addColorStop(1, `rgba(185,165,180,${0.32 * glowN})`);
+            x.fillStyle = gg;
+            x.fillRect(0, hy - gh, x0 * 2 + span, gh);
+          }
+          for (const shift of [-span, 0, span]) {
+            x.setTransform(dpr * s, 0, 0, dpr * s * kh, dpr * (x0 + shift), dpr * (hy - src.h * s * kh));
+            for (const [n, m] of [["far", 0.38], ["near", 0.7], ["mark", 0.8]]) {
+              x.fillStyle = K.rgb(K.mix(pal.horizon, dark, m));
+              for (const q of L[n]) x.fill(q.path, q.rule);
+            }
+          }
+          x.restore();
+          return true;
+        }
+
+        /** A small sky for another place: its colours, its own day's sun path and where its sun is now. */
+        function drawTile(tc, o) {
+          const r = tc.getBoundingClientRect();
+          const w = r.width,
+            h = r.height;
+          if (tc.width !== Math.round(w * dpr) || tc.height !== Math.round(h * dpr)) {
+            tc.width = Math.round(w * dpr);
+            tc.height = Math.round(h * dpr);
+          }
+          const x = tc.getContext("2d");
+          x.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const pal = K.palette(o.alt, o.season);
+          const compact = h < 80;
+          const hy = Math.round(compact ? h - 10 : h * 0.68);
+          let g = x.createLinearGradient(0, 0, 0, hy);
+          g.addColorStop(0, K.rgb(pal.zenith));
+          g.addColorStop(1, K.rgb(pal.horizon));
+          x.fillStyle = g;
+          x.fillRect(0, 0, w, h);
+          x.fillStyle = K.rgb(K.mix(pal.horizon, [4, 6, 16], 0.7));
+          x.fillRect(0, hy, w, h - hy);
+          x.fillStyle = "rgba(0,0,0,0.16)";
+          x.fillRect(0, 0, w, h);
+          const inset = 18;
+          const px = (m) => inset + (m / 1440) * (w - inset * 2);
+          // One scale for every date, as on the main sky: 90 degrees fills the room under the
+          // tile's name and time, so a winter arc stays low and a summer arc stands tall.
+          const scale = (compact ? 24 : 42) / 90;
+          const sx = px(o.minutes);
+          if (o.alt > -10) {
+            const gy = hy - Math.max(0, o.alt) * scale;
+            const glow = Math.max(0, Math.min(1, (o.alt + 10) / 10));
+            g = x.createRadialGradient(sx, gy, 0, sx, gy, 70);
+            g.addColorStop(0, K.rgb(pal.glow, 0.55 * glow));
+            g.addColorStop(1, K.rgb(pal.glow, 0));
+            x.fillStyle = g;
+            x.fillRect(0, 0, w, hy);
+          }
+          x.fillStyle = "rgba(255,255,255,0.22)";
+          x.fillRect(0, hy, w, 1);
+          const strokePath = (alphas) => {
+          x.lineWidth = 1.2;
+          for (const above of [false, true]) {
+            if (!alphas[+above]) continue;
+            x.setLineDash(above ? [] : [1.5, 3]);
+            x.strokeStyle = `rgba(255,255,255,${alphas[+above]})`;
+            x.beginPath();
+            let on = false;
+            for (let m = 0; m <= 1440; m += 10) {
+              const a = S.altitude(o.day.start + m * 60000, o.loc.lat, o.loc.lon);
+              if (above ? a < 0 : a > 0) {
+                on = false;
+                continue;
+              }
+              const py = hy - (above ? a * scale : Math.max(a, -30) * (compact ? 0.1 : 0.25));
+              on ? x.lineTo(px(m), py) : x.moveTo(px(m), py);
+              on = true;
+            }
+            x.stroke();
+          }
+          x.setLineDash([]);
+          };
+          strokePath([0.28, 0.7]);
+          if (o.alt > -0.833) {
+            const sy = hy - o.alt * scale;
+            x.save();
+            x.beginPath();
+            x.rect(0, 0, w, hy);
+            x.clip();
+            x.fillStyle = "#fff8e8";
+            x.beginPath();
+            x.arc(sx, sy, 5, 0, 7);
+            x.fill();
+            x.restore();
+          }
+          // The place's own skyline, in miniature: the sun sets behind it as on the main sky,
+          // and the path is drawn again faintly across the roofs.
+          if (tileSkyline(x, o.loc.id, pal, o.alt, inset, w - inset * 2, hy, compact ? 0.8 : 1.2)) strokePath([0, 0.35]);
+          if (o.alt <= -0.833) {
+            const sy = hy - Math.max(o.alt, -30) * (compact ? 0.1 : 0.25);
+            x.strokeStyle = "rgba(255,255,255,0.75)";
+            x.fillStyle = "rgba(10,14,30,0.7)";
+            x.lineWidth = 1.2;
+            x.beginPath();
+            x.arc(sx, sy, 3.5, 0, 7);
+            x.fill();
+            x.stroke();
+          }
+        }
+
+        function text(c) {
+          const p = c.locs[0],
+            tz = p.loc.tz,
+            d = p.day;
+          $("city").textContent = p.loc.name;
+          $("tz").textContent = S.tzLabel(tz, c.instant);
+          $("clock").textContent = S.hm(tz, c.instant);
+          $("phase").innerHTML =
+            `${phaseOf(p.alt)} <small>· ${Math.abs(p.alt) < 0.5 ? "sun on the horizon" : `sun ${Math.abs(p.alt).toFixed(0)}° ${p.alt >= 0 ? "above" : "below"} the horizon`}</small>`;
+          const { y, m, d: dd } = c.date;
+          const dow = App.DOW[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
+          $("date").innerHTML =
+            `${dow} ${dd} ${App.MONTHS[m - 1]} ${y}` +
+            (!c.today
+              ? '<span class="travel">Another day</span>'
+              : !c.live
+                ? '<span class="travel">Time travel</span>'
+                : "");
+
+          const deltaTxt =
+            Math.abs(p.delta) < 1000
+              ? "No change"
+              : `${p.delta > 0 ? "+" : "−"}${S.duration(Math.abs(p.delta), true)}`;
+          const stat = ([k, v, sub]) =>
+            `<div class="stat"><div class="eyebrow">${k}</div><div class="v">${v}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+          const why = polarWhy(d);
+          const dayWhy = d.polar === "day" ? "Midnight sun" : d.polar === "night" ? "Polar night" : "";
+
+          // Daylight against midsummer and midwinter: the solstice dates themselves, so this
+          // agrees with the Year entry. Left out where the year has midnight sun or polar night.
+          const info = yearInfo(p.loc, c.date.y);
+          const plateau = info.maxDl >= S.DAY - 60000 || info.minDl <= 60000;
+          let versus = [];
+          if (!plateau && !d.polar) {
+            const jan1 = Date.UTC(c.date.y, 0, 1);
+            const sol = {};
+            for (const e of info.events) {
+              if (e.kind !== "june" && e.kind !== "december") continue;
+              const lp = S.localParts(p.loc.tz, e.t);
+              const idx = Math.round((Date.UTC(lp.y, lp.m - 1, lp.d) - jan1) / S.DAY);
+              const ck = `${p.loc.id}|${lp.y}-${lp.m}-${lp.d}`;
+              if (!SOL_DAY.has(ck)) SOL_DAY.set(ck, S.day(p.loc, lp.y, lp.m, lp.d).daylight);
+              sol[e.kind] = { idx, dl: SOL_DAY.get(ck) };
+            }
+            if (sol.june && sol.december) {
+              const [hi, lo] = sol.june.dl > sol.december.dl ? ["june", "december"] : ["december", "june"];
+              const tropics = Math.abs(p.loc.lat) < 10;
+              const nm = (k) => (tropics ? `the ${k === "june" ? "June" : "December"} solstice` : k === hi ? "midsummer" : "midwinter");
+              const doyNow = Math.round((Date.UTC(c.date.y, c.date.m - 1, c.date.d) - jan1) / S.DAY);
+              const cmp = (k) => {
+                const diff = d.daylight - sol[k].dl;
+                const name = nm(k).replace(/^the /, "");
+                const label = name.charAt(0).toUpperCase() + name.slice(1);
+                if (doyNow === sol[k].idx) return `${label}: today`;
+                if (Math.abs(diff) < 60000) return `${label}: within a minute`;
+                return `${label}: ${diff < 0 ? "−" : "+"}${gap(Math.abs(diff))}`;
+              };
+              versus = [cmp(hi), cmp(lo)];
+            }
+          }
+          const ev = nextEvent(c);
+          const evName = ev ? eventName(ev.kind, p.loc.lat) : "";
+          const evWhen = ev
+            ? ev.days === 0
+              ? "today"
+              : ev.days === 1
+                ? "tomorrow"
+                : `in ${ev.days} days`
+            : "";
+
+          const gold = S.bandText(tz, d.golden),
+            blue = S.bandText(tz, d.blue);
+          const dawn = d.civilDawn ? S.at(tz, d.civilDawn) : "None",
+            dusk = d.civilDusk ? S.at(tz, d.civilDusk) : "None";
+          const riseDir = d.sunrise
+            ? S.compass(S.position(d.sunrise, p.loc.lat, p.loc.lon).az)
+            : null;
+          const setDir = d.sunset
+            ? S.compass(S.position(d.sunset, p.loc.lat, p.loc.lon).az)
+            : null;
+          const block = (k, inner) =>
+            `<div class="stat"><div class="eyebrow">${k}</div>${inner}</div>`;
+          $("statsInt").innerHTML = [
+            stat([
+              "Sunrise",
+              riseText(d, tz, "rise") +
+                (riseDir ? `<small>${riseDir}</small>` : ""),
+              d.sunrise ? "" : why,
+            ]),
+            stat([
+              "Sunset",
+              riseText(d, tz, "set") +
+                (setDir ? `<small>${setDir}</small>` : ""),
+              d.sunset ? "" : why,
+            ]),
+            block(
+              "Daylight",
+              `<div class="v">${dayLen(d)}</div>${(dayWhy ? [dayWhy] : versus).map((t) => `<div class="sub">${t}</div>`).join("")}`,
+            ),
+            stat(["Since yesterday", deltaTxt]),
+            stat([
+              "Solar noon",
+              `${S.at(tz, d.noon)}<small>${d.noonAlt.toFixed(1).replace("-", "−")}°</small>`,
+            ]),
+            block("Golden hour", pairHtml(gold, bandWhy(d, -4, 6))),
+            block("Blue hour", pairHtml(blue, bandWhy(d, -6, -4))),
+            block(
+              "First and last light",
+              !d.civilDawn && !d.civilDusk
+                ? noneHtml(
+                    d.midnightAlt > -6
+                      ? d.polar === "day" ? "Sun up all day" : "Light all night"
+                      : "Dark all day",
+                  )
+                : `<div class="pair"><span>First</span>${dawn}</div><div class="pair"><span>Last</span>${dusk}</div>`,
+            ),
+            block(
+              "Moon",
+              `<div class="v">${moonSvg(p.loc.lat < 0 ? 1 - c.moon.fraction : c.moon.fraction)}${Math.round(c.moon.illum * 100)}%</div><div class="sub">${c.moon.name}</div>`,
+            ),
+            ev
+              ? block(
+                  "Year",
+                  `<div class="v">${ev.lp.d} ${App.MON[ev.lp.m - 1]}<small>${evWhen}</small></div><div class="sub">${evName}</div>`,
+                )
+              : "",
+          ].join("");
+
+          // Key under the globe
+          const pk = ["<span>Ring: daylight on each day</span>"];
+          pk.push('<span><i class="so"></i>Solstice</span><span><i class="eq"></i>Equinox</span>');
+          if (info.midnightSun.length)
+            pk.push('<span><b style="background:#ffd68c"></b>Midnight sun</span>');
+          if (info.polarNight.length)
+            pk.push('<span><b style="background:#8ca0ff"></b>Polar night</span>');
+          $("globeKey").innerHTML = `<div class="kp">${pk.join("")}</div>`;
+
+          // One live sky tile per extra place
+          const rows = $("rows");
+          const others = c.locs.slice(1);
+          while (rows.children.length > others.length) rows.lastChild.remove();
+          while (rows.children.length < others.length) {
+            const el = document.createElement("div");
+            el.className = "tile";
+            el.innerHTML =
+              '<canvas></canvas><div class="in"><div class="top"><span class="nm"></span><span class="lt"></span></div><div class="bt"><span class="ph"></span><span class="dl"></span></div></div>';
+            rows.appendChild(el);
+          }
+          others.forEach((o, i) => {
+            const el = rows.children[i];
+            el.querySelector(".nm").innerHTML = `<i style="background:${o.color}"></i>${o.loc.name}`;
+            el.querySelector(".lt").textContent = S.hm(o.loc.tz, c.instant);
+            el.querySelector(".ph").textContent = phaseOf(o.alt);
+            el.querySelector(".dl").innerHTML = o.day.polar ? (o.day.polar === "night" ? "Polar night" : "Midnight sun") : `<b>${S.duration(o.day.daylight)}</b> day`;
+            drawTile(el.querySelector("canvas"), o);
+          });
+          // Under the header, where the sun is low or below the horizon at every latitude.
+          rows.style.top = Math.round($("head").getBoundingClientRect().bottom + 20) + "px";
+        }
+
+        let placeCount = -1;
+        App.subscribe((c) => {
+          if (c.locs.length !== placeCount && placeCount !== -1) {
+            placeCount = c.locs.length;
+            resize();
+            return;
+          }
+          placeCount = c.locs.length;
+          text(c);
+          drawSky(c);
+          drawGlobe(c);
+        });
+
+        const hit = $("tlhit");
+        const scrubTo = (e) => App.setTime(Math.round((e.clientX / W) * 1440));
+        hit.addEventListener("pointerdown", (e) => {
+          hit.setPointerCapture(e.pointerId);
+          scrubTo(e);
+        });
+        hit.addEventListener("pointermove", (e) => {
+          if (e.buttons) scrubTo(e);
+        });
+        // Leaving interaction returns to the live time (App.restToNow below)
+        const hide = () => App.setInteractive(false, false);
+        $("close").addEventListener("click", hide);
+        cv.addEventListener("click", () => {
+          if (App.state.interactive) hide();
+        });
+
+        App.restToNow = true; // every way out of interaction returns to the live time
+        App.init();
+        App.mountDrums($("drums"));
+        // The close button joins the drum panel's foot row, at the right end beside Now
+        document.querySelector(".panel-date .odo-foot").appendChild($("close"));
+        // The panels' controls and the timeline work from the resting view too: using one
+        // brings up interaction, so the idle timeout and Esc lead back to now as usual.
+        // A press on a dimmed Now or × falls through to the panel, so it is ignored here.
+        const onInert = (e) =>
+          [...document.querySelectorAll(".panel-date .odo-today, .panel-date .close")].some((b) => {
+            if (getComputedStyle(b).pointerEvents !== "none") return false;
+            const r = b.getBoundingClientRect();
+            return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+          });
+        for (const el of document.querySelectorAll(".panel-date, .panel-stats, #tlhit"))
+          el.addEventListener(
+            "pointerdown",
+            (e) => App.state.interactive || onInert(e) || App.poke(),
+            true,
+          );
+        App.mountLocations($("locs"));
+        addEventListener("resize", resize);
+        resize();
+      })();
+    </script>
+  </body>
+</html>

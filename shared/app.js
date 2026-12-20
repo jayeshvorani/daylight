@@ -1,0 +1,696 @@
+/* Shared state and controls for the concept mockups:
+   locations, the date odometer, time travel, and ambient / interactive modes.
+
+   URL parameters (useful for screenshots):
+     date=2026-06-21   time=06:30   mode=interactive|ambient   locs=london,tokyo,sydney */
+(function () {
+  const S = window.Sun;
+  const COLORS = ["#ffc66d", "#7fe0ff", "#ff8fc7"];
+  const MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
+  const MON = MONTHS.map((m) => m.slice(0, 3));
+  const DOW = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ];
+  const byId = Object.fromEntries(window.CITIES.map((c) => [c.id, c]));
+  const params = new URLSearchParams(location.search);
+  const subs = [];
+
+  /* ---------- state ---------- */
+  const state = {
+    locs: [],
+    date: null, // { y, m, d } in the primary location
+    timeMin: null, // null = live clock, otherwise minutes after midnight in the primary location
+    interactive: false,
+    pinned: false,
+    computed: null,
+  };
+
+  function loadLocs() {
+    const fromUrl = params.get("locs");
+    let ids = fromUrl ? fromUrl.split(",") : null;
+    if (!ids) {
+      try {
+        ids = JSON.parse(localStorage.getItem("sun.locs"));
+      } catch (e) {
+        ids = null;
+      }
+    }
+    if (!ids || !ids.length) ids = ["london"];
+    state.locs = ids
+      .map((id) => byId[id])
+      .filter(Boolean)
+      .slice(0, 3);
+    if (!state.locs.length) state.locs = [byId.london];
+  }
+  function saveLocs() {
+    if (params.get("locs")) return;
+    try {
+      localStorage.setItem("sun.locs", JSON.stringify(state.locs.map((l) => l.id)));
+    } catch (e) {
+      /* storage unavailable: keep the choice for this session only */
+    }
+  }
+
+  function today() {
+    const p = S.localParts(state.locs[0].tz, Date.now());
+    return { y: p.y, m: p.m, d: p.d };
+  }
+  function isToday() {
+    const t = today();
+    return t.y === state.date.y && t.m === state.date.m && t.d === state.date.d;
+  }
+
+  function shiftDate(days = 0, months = 0, years = 0) {
+    let { y, m, d } = state.date;
+    if (months || years) {
+      const target = new Date(Date.UTC(y + years, m - 1 + months, 1));
+      const ty = target.getUTCFullYear(),
+        tm = target.getUTCMonth() + 1;
+      const dim = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+      y = ty;
+      m = tm;
+      d = Math.min(d, dim);
+    }
+    const dt = new Date(Date.UTC(y, m - 1, d + days));
+    let ny = dt.getUTCFullYear();
+    if (ny < 1900 || ny > 2100) return false;
+    state.date = { y: ny, m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+    return true;
+  }
+
+  /* ---------- computation ---------- */
+  function compute() {
+    const p0 = state.locs[0];
+    const live = S.localParts(p0.tz, Date.now());
+    const minutes = state.timeMin ?? live.hh * 60 + live.mm + live.ss / 60;
+    const { y, m, d } = state.date;
+    const instant = S.localToUtc(p0.tz, y, m, d, 0) + minutes * 60000;
+    const locs = state.locs.map((loc, i) => {
+      const lp = S.localParts(loc.tz, instant);
+      const today = S.day(loc, lp.y, lp.m, lp.d);
+      const prevDate = new Date(Date.UTC(lp.y, lp.m - 1, lp.d - 1));
+      const prev = S.day(
+        loc,
+        prevDate.getUTCFullYear(),
+        prevDate.getUTCMonth() + 1,
+        prevDate.getUTCDate(),
+      );
+      const pos = S.position(instant, loc.lat, loc.lon);
+      const rising = S.altitude(instant + 60000, loc.lat, loc.lon) > pos.alt;
+      return {
+        loc,
+        color: COLORS[i],
+        local: lp,
+        day: today,
+        prev,
+        delta: today.daylightExact - prev.daylightExact,
+        alt: pos.alt,
+        az: pos.az,
+        rising,
+        minutes: lp.hh * 60 + lp.mm + lp.ss / 60,
+        season: Sky.seasonFromDaylight(today.daylight),
+        phase: Sky.phase(pos.alt, rising),
+      };
+    });
+    state.computed = {
+      instant,
+      minutes,
+      live: state.timeMin == null,
+      today: isToday(),
+      date: state.date,
+      locs,
+      moon: S.moon(instant),
+      subsolar: S.subsolar(instant),
+    };
+    return state.computed;
+  }
+
+  let queued = false;
+  function update() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const c = compute();
+      subs.forEach((fn) => fn(c, state));
+      refreshControls(c);
+    });
+  }
+
+  /* ---------- mode ---------- */
+  let idleTimer = null;
+  function setInteractive(on, pin) {
+    const leaving = state.interactive && !on;
+    if (pin !== undefined) state.pinned = pin;
+    state.interactive = on;
+    document.body.classList.toggle("is-interactive", on);
+    document.body.classList.toggle("is-ambient", !on);
+    clearTimeout(idleTimer);
+    if (leaving) {
+      closePicker();
+      // Pages whose resting view always shows the live time go back to now, by any route
+      if (App.restToNow) backToNow();
+    }
+    if (on && !state.pinned) idleTimer = setTimeout(() => setInteractive(false), 20000);
+  }
+  function poke() {
+    if (!state.interactive) setInteractive(true);
+    else if (!state.pinned) setInteractive(true);
+  }
+
+  /* ---------- date odometer ---------- */
+  const drums = [];
+  function mountDrums(el, opts = {}) {
+    el.classList.add("odo");
+    el.innerHTML = "";
+    const defs = [
+      { key: "d", label: "Day", width: opts.dayWidth || "2.2ch" },
+      { key: "m", label: "Month", width: opts.monthWidth || "3.6ch" },
+      { key: "y", label: "Year", width: opts.yearWidth || "4.4ch" },
+      { key: "t", label: "Time", width: opts.timeWidth || "4.6ch" },
+    ];
+    const row = document.createElement("div");
+    row.className = "odo-row";
+    el.appendChild(row);
+    for (const def of defs) {
+      const wrap = document.createElement("div");
+      wrap.className = "odo-drum odo-" + def.key;
+      wrap.innerHTML = `<div class="odo-label">${def.label}</div><div class="odo-window" style="width:${def.width}"><div class="odo-track"></div></div>`;
+      row.appendChild(wrap);
+      const track = wrap.querySelector(".odo-track");
+      const items = [];
+      for (let k = -3; k <= 3; k++) {
+        const it = document.createElement("div");
+        it.className = "odo-item";
+        track.appendChild(it);
+        items.push({ k, el: it });
+      }
+      const drum = { def, wrap, items, anim: 0, accum: 0 };
+      drums.push(drum);
+      wrap.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          poke();
+          // The time drum moves the clock smoothly; date drums step one unit at a time.
+          const raw = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+          gateScroll(raw, (px) =>
+            def.key === "t" ? travel(scrollMinutes(px)) : wheelStep(drum, px),
+          );
+        },
+        { passive: false },
+      );
+    }
+    const foot = document.createElement("div");
+    foot.className = "odo-foot";
+    el.appendChild(foot);
+    const sub = document.createElement("div");
+    sub.className = "odo-sub";
+    foot.appendChild(sub);
+    if (opts.todayButton !== false) {
+      const btn = document.createElement("button");
+      btn.className = "chip odo-today";
+      btn.textContent = "Now";
+      btn.title = "Back to now, live";
+      btn.onclick = backToNow;
+      foot.appendChild(btn);
+    }
+    renderDrums();
+  }
+
+  function backToNow() {
+    pending = 0; // drop any scroll still easing in
+    state.date = today();
+    state.timeMin = null;
+    update();
+  }
+
+  function drumValue(key, k) {
+    const { y, m, d } = state.date;
+    if (key === "d") return new Date(Date.UTC(y, m - 1, d + k)).getUTCDate();
+    if (key === "m") return MON[(((m - 1 + k) % 12) + 12) % 12];
+    if (key === "t") {
+      const base = state.timeMin ?? (state.computed ? state.computed.minutes : 0);
+      const t = (((Math.floor(base) + k * 60) % 1440) + 1440) % 1440;
+      return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+    }
+    return y + k;
+  }
+
+  function renderDrums() {
+    if (!state.date) return;
+    for (const drum of drums) {
+      const itemH =
+        drum.wrap.querySelector(".odo-window").clientHeight / 1 || 60;
+      for (const it of drum.items) {
+        const pos = it.k + drum.anim;
+        const ang = pos * 34;
+        const visible = Math.abs(pos) < 2.6;
+        it.el.textContent = visible ? drumValue(drum.def.key, it.k) : "";
+        it.el.style.transform = `translateY(${-50 + 0}%) rotateX(${-ang}deg) translateZ(var(--odo-r))`;
+        it.el.style.opacity = Math.max(
+          0,
+          Math.cos(Math.min(Math.PI / 2, (Math.abs(ang) * Math.PI) / 180)) **
+            3,
+        ).toFixed(3);
+        it.el.classList.toggle("is-current", Math.abs(pos) < 0.5);
+      }
+      void itemH;
+    }
+    document.querySelectorAll(".odo-sub").forEach((s) => {
+      const { y, m, d } = state.date;
+      const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      s.textContent = DOW[dow];
+    });
+    document
+      .querySelectorAll(".odo-today")
+      .forEach((b) => b.classList.toggle("is-today", isToday() && state.timeMin == null));
+  }
+
+  let animRaf = null;
+  function animateDrums() {
+    cancelAnimationFrame(animRaf);
+    const step = () => {
+      let moving = false;
+      for (const drum of drums) {
+        drum.anim *= 0.78;
+        if (Math.abs(drum.anim) < 0.004) drum.anim = 0;
+        else moving = true;
+      }
+      renderDrums();
+      if (moving) animRaf = requestAnimationFrame(step);
+    };
+    animRaf = requestAnimationFrame(step);
+  }
+
+  function stepDrum(key, dir) {
+    const before = { ...state.date };
+    const ok =
+      key === "d"
+        ? shiftDate(dir)
+        : key === "m"
+          ? shiftDate(0, dir)
+          : shiftDate(0, 0, dir);
+    if (!ok) return;
+    const after = state.date;
+    const changed = {
+      d: before.d !== after.d,
+      m: before.m !== after.m,
+      y: before.y !== after.y,
+    };
+    // Odometer carry: a drum rolls whenever its value changes.
+    for (const drum of drums) if (changed[drum.def.key]) drum.anim += dir;
+    animateDrums();
+    update();
+  }
+
+  function wheelStep(drum, deltaY) {
+    drum.accum += deltaY;
+    const unit = 24;
+    while (Math.abs(drum.accum) >= unit) {
+      const dir = Math.sign(drum.accum);
+      drum.accum -= dir * unit;
+      stepDrum(drum.def.key, dir);
+    }
+  }
+
+  /* ---------- locations ---------- */
+  const locEls = [];
+  function mountLocations(el, opts = {}) {
+    el.classList.add("locs");
+    locEls.push({ el, opts });
+    renderLocations();
+  }
+  function renderLocations() {
+    const c = state.computed;
+    for (const { el, opts } of locEls) {
+      el.innerHTML = "";
+      state.locs.forEach((loc, i) => {
+        const chip = document.createElement("div");
+        chip.className = "loc-chip" + (i === 0 ? " is-primary" : "");
+        const t = c ? S.hm(loc.tz, c.instant) : "";
+        chip.innerHTML =
+          `<span class="loc-dot" style="background:${COLORS[i]}"></span>` +
+          `<span class="loc-name">${loc.name}</span>` +
+          (i === 0 && loc.id === "london" && !params.get("locs")
+            ? '<span class="loc-here" title="Your location">⌖</span>'
+            : "") +
+          (opts.showTime !== false
+            ? `<span class="loc-time">${t}</span>`
+            : "") +
+          (state.locs.length > 1
+            ? '<button class="loc-x" title="Remove">×</button>'
+            : "");
+        chip.onclick = (e) => {
+          if (e.target.classList.contains("loc-x")) {
+            state.locs.splice(i, 1);
+          } else if (i > 0) {
+            const [l] = state.locs.splice(i, 1);
+            state.locs.unshift(l);
+          }
+          saveLocs();
+          update();
+        };
+        el.appendChild(chip);
+      });
+      if (state.locs.length < 3) {
+        const add = document.createElement("button");
+        add.className = "loc-add";
+        add.textContent = "+ Add place";
+        add.onclick = (e) => {
+          e.stopPropagation();
+          openPicker(add);
+        };
+        el.appendChild(add);
+      }
+    }
+  }
+
+  function openPicker(anchor) {
+    closePicker();
+    const pop = document.createElement("div");
+    pop.className = "picker glass";
+    pop.innerHTML =
+      '<input class="picker-input" placeholder="Search cities" autocomplete="off"><div class="picker-list"></div>';
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    const below = r.bottom + 330 < innerHeight;
+    pop.style.left = Math.min(r.left, innerWidth - 300) + "px";
+    // Above: clear the whole panel the button sits in, so no value shows half-covered.
+    const host = anchor.closest(".glass") || anchor;
+    const top = Math.min(r.top, host.getBoundingClientRect().top);
+    if (below) pop.style.top = r.bottom + 8 + "px";
+    else pop.style.bottom = innerHeight - top + 8 + "px";
+    const input = pop.querySelector("input");
+    const list = pop.querySelector(".picker-list");
+    const draw = () => {
+      const fold = (t) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/ø/g, "o").replace(/æ/g, "ae").toLowerCase();
+      const q = fold(input.value.trim());
+      const taken = new Set(state.locs.map((l) => l.id));
+      const hits = window.CITIES.filter(
+        (c) =>
+          !taken.has(c.id) &&
+          (fold(c.name).includes(q) || fold(c.country).includes(q)),
+      ).slice(0, 40);
+      list.innerHTML =
+        hits
+          .map(
+            (c) =>
+              `<div class="picker-item" data-id="${c.id}"><span>${c.name}</span><span class="picker-country">${c.country}</span></div>`,
+          )
+          .join("") || '<div class="picker-empty">No match</div>';
+    };
+    list.onclick = (e) => {
+      const it = e.target.closest(".picker-item");
+      if (!it) return;
+      state.locs.push(byId[it.dataset.id]);
+      saveLocs();
+      closePicker();
+      update();
+    };
+    input.oninput = () => {
+      draw();
+      poke(); // typing counts as input, so the idle timer starts again
+    };
+    pop.onclick = (e) => e.stopPropagation();
+    draw();
+    setTimeout(() => input.focus(), 0);
+  }
+  function closePicker() {
+    document.querySelectorAll(".picker").forEach((p) => p.remove());
+  }
+
+  /* ---------- time travel ---------- */
+  const scrubbers = [];
+  function mountScrubber(el) {
+    el.classList.add("scrub");
+    el.innerHTML =
+      '<span class="scrub-label">Time</span><input type="range" min="0" max="1439" step="1"><span class="scrub-time"></span><button class="chip scrub-live">Live</button>';
+    const input = el.querySelector("input");
+    input.oninput = () => {
+      state.timeMin = +input.value;
+      poke();
+      update();
+    };
+    el.querySelector(".scrub-live").onclick = () => {
+      state.timeMin = null;
+      update();
+    };
+    el.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        poke();
+        const cur = state.timeMin ?? state.computed.minutes;
+        state.timeMin = Math.max(
+          0,
+          Math.min(1439, Math.round(cur + Math.sign(e.deltaY) * 10)),
+        );
+        update();
+      },
+      { passive: false },
+    );
+    scrubbers.push(el);
+  }
+  /* ---------- moving through time ---------- */
+  // Tuned for a Magic Trackpad. Slow scrolling moves about a quarter of a minute per
+  // pixel; fast scrolling rises smoothly to about 1.5 minutes per pixel.
+  const MPP_SLOW = 0.25,
+    MPP_FAST = 1.5,
+    V_SLOW = 3, // px per event at or below which scrolling counts as slow
+    V_FAST = 40; // px per event at or above which it counts as fast
+  let vel = 0;
+  function scrollMinutes(px) {
+    vel = vel * 0.7 + Math.abs(px) * 0.3;
+    const f = Math.min(1, Math.max(0, (vel - V_SLOW) / (V_FAST - V_SLOW)));
+    return px * (MPP_SLOW + (MPP_FAST - MPP_SLOW) * f * f * (3 - 2 * f));
+  }
+
+  // After the fingers lift, macOS keeps sending scroll events whose size shrinks
+  // steadily (momentum). A browser cannot see that phase, so it is recognised by its
+  // shape. An event smaller than the one before is held back rather than applied. If
+  // the next events grow again, or nothing follows within 160 ms, it was the fingers
+  // and the held amount is applied then (about 30 ms late, hidden by the easing).
+  // If three events in a row shrink, it is momentum: the held amount and the rest of
+  // the run are dropped. Equal sizes, as from a steady finger, are neutral. A change of
+  // direction or a pause starts afresh. The native app reads NSEvent.momentumPhase
+  // and needs none of this.
+  const mom = { last: 0, sign: 0, t: 0, run: 0, held: [], timer: null };
+  function release() {
+    const h = mom.held;
+    mom.held = [];
+    for (const [fn, px] of h) fn(px);
+  }
+  function gateScroll(px, apply) {
+    const now = performance.now(),
+      a = Math.abs(px),
+      sg = Math.sign(px);
+    clearTimeout(mom.timer);
+    if (now - mom.t > 160 || sg !== mom.sign || a > mom.last) {
+      if (mom.run < 3) release();
+      mom.held = [];
+      mom.run = 0;
+    } else if (a < mom.last) mom.run++;
+    mom.last = a;
+    mom.sign = sg;
+    mom.t = now;
+    if (mom.run === 0) apply(px);
+    else if (mom.run < 3) mom.held.push([apply, px]);
+    else mom.held = []; // momentum: drop
+    if (mom.held.length)
+      mom.timer = setTimeout(() => {
+        if (mom.run < 3) release();
+      }, 160);
+  }
+
+  // Scrolls add to a target; each frame the clock covers 35% of what is left, so it
+  // settles in about 120 ms and never passes the target. When input has been quiet
+  // for 140 ms the clock eases to the nearest whole minute.
+  let pending = 0,
+    lastInput = 0,
+    easeRaf = null;
+  function travel(minutes) {
+    pending += minutes;
+    lastInput = performance.now();
+    if (!easeRaf) easeRaf = requestAnimationFrame(easeStep);
+  }
+  function easeStep() {
+    easeRaf = null;
+    if (Math.abs(pending) > 0.01) {
+      const mv = pending * 0.35;
+      pending -= mv;
+      advance(mv);
+    } else if (pending !== 0) {
+      advance(pending);
+      pending = 0;
+    }
+    if (pending === 0 && performance.now() - lastInput > 140) {
+      const t = state.timeMin ?? 0,
+        r = Math.round(t) - t;
+      if (Math.abs(r) < 1e-6) {
+        if (state.timeMin != null) state.timeMin = Math.round(t);
+        return;
+      }
+      pending = r;
+    }
+    easeRaf = requestAnimationFrame(easeStep);
+  }
+  /** Move the clock by a number of minutes, rolling the date at midnight. */
+  function advance(minutes) {
+    let t = (state.timeMin ?? state.computed.minutes) + minutes;
+    while (t >= 1440) {
+      t -= 1440;
+      stepDrum("d", 1);
+    }
+    while (t < 0) {
+      t += 1440;
+      stepDrum("d", -1);
+    }
+    state.timeMin = t;
+    update();
+  }
+
+  function setTime(minutes) {
+    state.timeMin =
+      minutes == null ? null : Math.max(0, Math.min(1439, minutes));
+    update();
+  }
+
+  function refreshControls(c) {
+    renderDrums();
+    renderLocations();
+    for (const el of scrubbers) {
+      const input = el.querySelector("input");
+      if (document.activeElement !== input) input.value = Math.round(c.minutes);
+      el.querySelector(".scrub-time").textContent = S.hm(
+        state.locs[0].tz,
+        c.instant,
+      );
+      el.classList.toggle("is-live", c.live);
+    }
+  }
+
+  /* ---------- init ---------- */
+  function init() {
+    loadLocs();
+    const dp = params.get("date");
+    if (dp && /^\d{4}-\d{2}-\d{2}$/.test(dp)) {
+      const [y, m, d] = dp.split("-").map(Number);
+      state.date = { y, m, d };
+    } else state.date = today();
+    const tp = params.get("time");
+    if (tp && /^\d{1,2}:\d{2}$/.test(tp)) {
+      const [h, mm] = tp.split(":").map(Number);
+      state.timeMin = h * 60 + mm;
+    }
+    const mode = params.get("mode");
+    setInteractive(mode === "interactive", mode === "interactive");
+
+    // Scrolling anywhere moves through time; over a drum it jumps by that drum's unit.
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        if (e.target.closest(".picker")) return;
+        e.preventDefault();
+        poke();
+        const raw = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        gateScroll(raw, (px) => travel(scrollMinutes(px)));
+      },
+      { passive: false },
+    );
+    window.addEventListener("mousemove", () => {
+      if (state.interactive && !state.pinned) setInteractive(true);
+    });
+    document.addEventListener("click", closePicker);
+    window.addEventListener("keydown", (e) => {
+      // In the picker's search field only Esc is ours; every other key types
+      if (e.target.tagName === "INPUT" && e.target.type !== "range" && e.key !== "Escape") return;
+      // Keys that change the date or time also bring up the controls and reset the idle timer.
+      if (["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "[", "]", "t", "T"].includes(e.key)) poke();
+      if (e.key === " ") {
+        e.preventDefault();
+        setInteractive(!state.pinned, !state.pinned);
+      } else if (e.key === "ArrowRight") stepDrum("d", 1);
+      else if (e.key === "ArrowLeft") stepDrum("d", -1);
+      else if (e.key === "ArrowUp") stepDrum("m", -1);
+      else if (e.key === "ArrowDown") stepDrum("m", 1);
+      else if (e.key === "t" || e.key === "T") {
+        state.date = today();
+        state.timeMin = null;
+        update();
+      } else if (e.key === "[") travel(-15);
+      else if (e.key === "]") travel(15);
+      else if (e.key === "Escape") {
+        closePicker();
+        setInteractive(false, false);
+      }
+    });
+    // At live time, redraw on each minute boundary, in step with the menu bar clock
+    // At midnight a page showing today rolls over to the new day
+    let lastToday = JSON.stringify(today());
+    const tick = () => {
+      const now = JSON.stringify(today());
+      if (state.timeMin == null) {
+        if (JSON.stringify(state.date) === lastToday && now !== lastToday) state.date = today();
+        update();
+      }
+      lastToday = now;
+      setTimeout(tick, 60000 - (Date.now() % 60000) + 30);
+    };
+    setTimeout(tick, 60000 - (Date.now() % 60000) + 30);
+    update();
+  }
+
+  /** Screen rectangles of visible elements, padded, so stars can avoid text. */
+  function textRects(selector, pad = 14) {
+    return [...document.querySelectorAll(selector)]
+      .filter((el) => getComputedStyle(el).opacity !== "0" && el.getClientRects().length > 0)
+      .map((el) => el.getBoundingClientRect())
+      .map((r) => ({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad }));
+  }
+  function inRects(rects, x, y) {
+    return rects.some((q) => x > q.l && x < q.r && y > q.t && y < q.b);
+  }
+
+  window.App = {
+    textRects,
+    inRects,
+    state,
+    COLORS,
+    MONTHS,
+    MON,
+    DOW,
+    init,
+    update,
+    compute,
+    subscribe: (fn) => subs.push(fn),
+    mountDrums,
+    mountLocations,
+    mountScrubber,
+    setTime,
+    setInteractive,
+    poke,
+    backToNow,
+  };
+})();

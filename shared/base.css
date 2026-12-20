@@ -1,0 +1,417 @@
+/* Shared styling for the concept mockups. Designed at 1512 x 982 (14-inch MacBook Pro). */
+:root {
+  --font:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Helvetica Neue", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --ink: rgba(255, 255, 255, 0.96);
+  --ink-2: rgba(255, 255, 255, 0.72);
+  --ink-3: rgba(255, 255, 255, 0.5);
+  --line: rgba(255, 255, 255, 0.14);
+  --glass: rgba(12, 16, 34, 0.32);
+  --glass-strong: rgba(10, 13, 28, 0.55);
+  --radius: 22px;
+  --menubar: 38px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --odo-size: 44px;
+  --odo-r: calc(var(--odo-size) * 2.3);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #02030a;
+}
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings:
+    "tnum" 1,
+    "ss01" 1;
+  user-select: none;
+  cursor: default;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+canvas {
+  display: block;
+}
+
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* Shown only in the interactive state. */
+.only-interactive {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition:
+    opacity 0.6s var(--ease),
+    transform 0.6s var(--ease);
+}
+.is-interactive .only-interactive {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+/* Also wins over a control's own faded state, such as Now at live time. */
+body:not(.is-interactive) .only-interactive {
+  opacity: 0;
+}
+.only-ambient {
+  transition: opacity 0.6s var(--ease);
+}
+.is-interactive .only-ambient {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.chip:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--ink);
+}
+
+/* ---------- odometer ---------- */
+.odo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.odo-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.odo-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.odo-t {
+  margin-left: 10px;
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
+}
+.odo-drum {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: ns-resize;
+}
+.odo-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  text-align: center; /* over the centred values, the same on every drum */
+}
+.odo-window {
+  /* Set here, not on :root, so the drum's radius follows each panel's --odo-size. */
+  --odo-r: calc(var(--odo-size) * 2);
+  position: relative;
+  height: calc(var(--odo-size) * 3.4);
+  font-size: var(--odo-size);
+  perspective: 600px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    transparent,
+    #000 30%,
+    #000 70%,
+    transparent
+  );
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+}
+.odo-window::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 50%;
+  height: 1.18em;
+  transform: translateY(-50%);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.odo-track {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: translateZ(calc(-1 * var(--odo-r)));
+}
+.odo-item {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.1em;
+  line-height: 1.1em;
+  text-align: center;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+  backface-visibility: hidden;
+}
+.odo-item.is-current {
+  color: var(--ink);
+  font-weight: 400;
+}
+.odo-sub {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* ---------- locations ---------- */
+.locs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.loc-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border-radius: 16px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.loc-chip:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.loc-chip.is-primary {
+  background: rgba(255, 255, 255, 0.2);
+}
+.loc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 10px currentColor;
+}
+.loc-name {
+  font-weight: 600;
+}
+.loc-here {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.loc-time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.loc-x {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1;
+}
+.loc-x:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+}
+.loc-add {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+}
+.loc-add:hover {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.picker {
+  position: fixed;
+  z-index: 100;
+  width: 290px;
+  max-height: 320px; /* shrinks to its results; anchored by its bottom edge when above */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--glass-strong);
+}
+.picker-input {
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  padding: 14px 16px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  outline: none;
+}
+.picker-input::placeholder {
+  color: var(--ink-3);
+}
+.picker-list {
+  overflow-y: auto;
+  flex: 1;
+  padding: 6px;
+}
+.picker-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.picker-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.picker-country {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.picker-empty {
+  padding: 14px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* ---------- time travel ---------- */
+.scrub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.scrub-label {
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.scrub-time {
+  min-width: 44px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.scrub input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.2);
+  outline: none;
+}
+.scrub input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+}
+.scrub.is-live .scrub-live {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0b1020;
+}
+
+/* The hint bar: a thin bar under the menu bar. Pages show it only on interaction
+   unless they say otherwise; the hybrid shows it always, quiet at rest and at full
+   opacity on interaction. Kept clear of the Dock. */
+.mockbar {
+  position: fixed;
+  left: 56px;
+  right: 40px;
+  top: 42px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 11px;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.mockbar .tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.mockbar .scrub {
+  width: 300px;
+  gap: 8px;
+  font-size: 11px;
+}
+.mockbar .scrub .chip {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 10px;
+}
+.mockbar .hint {
+  margin-left: auto;
+}
+.odo-today.is-today {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.mockbar kbd {
+  font-family: var(--font);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
