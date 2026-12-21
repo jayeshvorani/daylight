@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Sun wallpaper: hybrid</title>
-    <link rel="stylesheet" href="shared/base.css?v=54" />
+    <link rel="stylesheet" href="shared/base.css?v=57" />
     <style>
       #sky {
         position: fixed;
@@ -154,7 +154,7 @@
       .tile .in {
         position: absolute;
         inset: 0;
-        padding: 10px 13px 9px;
+        padding: 10px 10px 9px; /* 10 px sides: "Astronomical twilight" and a day length fit */
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -190,7 +190,7 @@
       .tile .bt {
         display: flex;
         justify-content: space-between;
-        gap: 8px;
+        gap: 6px;
         font-size: 11px;
         color: var(--ink-2);
         white-space: nowrap;
@@ -273,7 +273,12 @@
         height: 230px;
         padding: 16px 24px;
         display: grid;
-        grid-template-columns: repeat(5, 1fr);
+        /* Fixed shares, never sized by content, so no column moves whatever a caption says.
+           The shares follow each column's widest content (golden and blue hour ranges, the
+           comparison), which all fit at 1280 px. */
+        grid-template-columns:
+          minmax(0, 1.08fr) minmax(0, 1.08fr) minmax(0, 1fr) minmax(0, 1.06fr)
+          minmax(0, 0.9fr);
         grid-template-rows: minmax(84px, auto) auto 1fr; /* rows stay put whatever the content */
         column-gap: 16px;
         row-gap: 12px;
@@ -490,12 +495,12 @@
       >
     </div>
 
-    <script src="shared/cities.js?v=54"></script>
-    <script src="shared/world.js?v=54"></script>
-    <script src="shared/sun.js?v=54"></script>
-    <script src="shared/sky.js?v=54"></script>
-    <script src="shared/app.js?v=54"></script>
-    <script src="shared/skylines.js?v=54"></script>
+    <script src="shared/cities.js?v=57"></script>
+    <script src="shared/world.js?v=57"></script>
+    <script src="shared/sun.js?v=57"></script>
+    <script src="shared/sky.js?v=57"></script>
+    <script src="shared/app.js?v=57"></script>
+    <script src="shared/skylines.js?v=57"></script>
     <script>
       (() => {
         const S = Sun,
@@ -832,48 +837,93 @@
               });
           }
           events.sort((p, q) => p.t - q.t);
-          // Runs of midnight sun and polar night (wrapping round the year end).
-          const runs = (pred) => {
-            const out = [];
-            let s = null;
-            for (let i = 0; i < n; i++) {
-              if (pred(yd[i])) {
-                if (s === null) s = i;
-              } else if (s !== null) {
-                out.push([s, i - 1]);
-                s = null;
-              }
-            }
-            if (s !== null) out.push([s, n - 1]);
-            if (
-              out.length > 1 &&
-              out[0][0] === 0 &&
-              out[out.length - 1][1] === n - 1
-            ) {
-              const last = out.pop();
-              out[0] = [last[0], out[0][1] + n];
-            }
-            return out;
-          };
           const info = {
             yd,
             n,
             events,
             maxDl: Math.max(...yd.map((d) => d.daylight)),
             minDl: Math.min(...yd.map((d) => d.daylight)),
-            midnightSun: runs((d) => d.daylight >= S.DAY - 60000),
-            polarNight: runs((d) => d.daylight <= 60000),
+            midnightSun: dayRuns(yd, (d) => d.daylight >= S.DAY - 60000),
+            polarNight: dayRuns(yd, (d) => d.daylight <= 60000),
           };
           yearCache.set(key, info);
           return info;
         }
+        /** Runs of days that match, as [first, last] indexes, joined round the year end. */
+        function dayRuns(yd, pred) {
+          const n = yd.length;
+          const out = [];
+          let s = null;
+          for (let i = 0; i < n; i++) {
+            if (pred(yd[i])) {
+              if (s === null) s = i;
+            } else if (s !== null) {
+              out.push([s, i - 1]);
+              s = null;
+            }
+          }
+          if (s !== null) out.push([s, n - 1]);
+          if (out.length > 1 && out[0][0] === 0 && out[out.length - 1][1] === n - 1) {
+            const last = out.pop();
+            out[0] = [last[0], out[0][1] + n];
+          }
+          return out;
+        }
+        /** The year ring's days: the year centred on the selected date, not its calendar year.
+            Index i is still days from 1 January of the selected year, so the ring turns as
+            before, but a day more than half a year from the selected date is taken from the
+            year before or after: on 14 March 2027 the December side of the ring is December
+            2026. Each solstice and equinox is the one nearest the selected date, so its label
+            gives the date it really falls on there. */
+        const ringCache = new Map();
+        function ringInfo(loc, date) {
+          const key = `${loc.id}|${date.y}-${date.m}-${date.d}`;
+          if (ringCache.has(key)) return ringCache.get(key);
+          const y = date.y,
+            jan1 = Date.UTC(y, 0, 1);
+          const own = yearInfo(loc, y);
+          const n = own.n;
+          const doy = Math.round((Date.UTC(y, date.m - 1, date.d) - jan1) / S.DAY);
+          const fromYear = (yy, m, d) => {
+            const yi = yearInfo(loc, yy);
+            const k = Math.round((Date.UTC(yy, m - 1, d) - Date.UTC(yy, 0, 1)) / S.DAY);
+            return yi.yd[Math.max(0, Math.min(yi.n - 1, k))];
+          };
+          const yd = own.yd.map((day, i) =>
+            i - doy > n / 2 ? fromYear(y - 1, day.m, day.d) : doy - i > n / 2 ? fromYear(y + 1, day.m, day.d) : day,
+          );
+          const sel = Date.UTC(y, date.m - 1, date.d);
+          const nearest = {};
+          for (const yy of [y - 1, y, y + 1])
+            for (const e of yearInfo(loc, yy).events) {
+              const lp = S.localParts(loc.tz, e.t);
+              const day = Date.UTC(lp.y, lp.m - 1, lp.d);
+              const away = Math.abs(day - sel);
+              if (!nearest[e.kind] || away < nearest[e.kind].away)
+                nearest[e.kind] = { ...e, away, i: Math.round((day - jan1) / S.DAY) };
+            }
+          const info = {
+            yd,
+            n,
+            events: Object.values(nearest).sort((a, b) => a.t - b.t),
+            maxDl: Math.max(...yd.map((d) => d.daylight)),
+            minDl: Math.min(...yd.map((d) => d.daylight)),
+            midnightSun: dayRuns(yd, (d) => d.daylight >= S.DAY - 60000),
+            polarNight: dayRuns(yd, (d) => d.daylight <= 60000),
+          };
+          if (ringCache.size > 60) ringCache.clear();
+          ringCache.set(key, info);
+          return info;
+        }
+        // Near the equator the seasons are named by month, short as the dates are, so the
+        // same names fit every cell at 1280 px.
         function eventName(kind, lat) {
           if (Math.abs(lat) < 10)
             return {
-              june: "June solstice",
-              december: "December solstice",
-              march: "March equinox",
-              september: "September equinox",
+              june: "Jun solstice",
+              december: "Dec solstice",
+              march: "Mar equinox",
+              september: "Sep equinox",
             }[kind];
           const north = lat >= 0;
           return {
@@ -1156,16 +1206,33 @@
               ctx.fill();
             }
             moonDisc(mx, my, 11, p.loc.lat < 0 ? 1 - c.moon.fraction : c.moon.fraction);
-            // Name it, so a near-full moon above a set sun is not read as the sun
+            // Name it, so a near-full moon above a set sun is not read as the sun,
+            // on the side clear of the buildings by 6 px (the disc may pass behind them, the
+            // label may not), or above the disc where both sides are blocked.
             ctx.save();
             ctx.font = `500 11px ${FONT}`;
             ctx.textBaseline = "middle";
-            const right = mx < W - 80;
-            ctx.textAlign = right ? "left" : "right";
+            // A disc wholly behind the buildings gets no name; nor does the name cross the
+            // line marking now.
+            const lw = ctx.measureText("Moon").width;
+            let lowest = Infinity;
+            for (let x = Math.max(0, Math.round(mx - 11)); x <= Math.min(W - 1, Math.round(mx + 11)); x++)
+              lowest = Math.min(lowest, sk ? sk.top[x] * (sk.k || 1) : 0);
+            const discShows = l.hy - lowest > my - 11 + 2;
+            const clearAt = (x0, cy) =>
+              l.hy - skylineAt(sk, x0 + lw / 2, lw / 2 + 6) > cy + 6 + 6 && (sx < x0 - 6 || sx > x0 + lw + 6);
+            const sides = mx < W - 80 ? [1, -1] : [-1, 1];
+            const side = sides.find((d) => clearAt(d > 0 ? mx + 17 : mx - 17 - lw, my));
             ctx.shadowColor = "rgba(0,0,0,0.7)";
             ctx.shadowBlur = 4;
             ctx.fillStyle = "rgba(255,255,255,0.72)";
-            ctx.fillText("Moon", mx + (right ? 17 : -17), my);
+            if (discShows && side) {
+              ctx.textAlign = side > 0 ? "left" : "right";
+              ctx.fillText("Moon", mx + side * 17, my);
+            } else if (discShows && clearAt(mx - lw / 2, my - 22)) {
+              ctx.textAlign = "center";
+              ctx.fillText("Moon", mx, my - 22);
+            }
             ctx.restore();
           }
 
@@ -1591,7 +1658,7 @@
           }
 
           // Year ring: one tick per day, length = daylight. The selected date sits at the top.
-          const info = yearInfo(p.loc, c.date.y);
+          const info = ringInfo(p.loc, c.date);
           const doy = Math.round(
             (Date.UTC(c.date.y, c.date.m - 1, c.date.d) -
               Date.UTC(c.date.y, 0, 1)) /
@@ -1718,10 +1785,7 @@
           let nearSelected = false;
           for (const e of info.events) {
             const lp = S.localParts(p.loc.tz, e.t);
-            const i = Math.round(
-              (Date.UTC(lp.y, lp.m - 1, lp.d) - Date.UTC(c.date.y, 0, 1)) /
-                S.DAY,
-            );
+            const i = e.i; // days from 1 January of the selected year; may fall outside it
             // The pointer marks the selected date and always shows, unless the selected date is
             // this solstice or equinox. A marker closer than 16 screen px to it is eased along
             // the ring to 16 px, on its own side, so the two never touch at any globe size.
@@ -1733,7 +1797,7 @@
               if (arcPx < 16) a = ang(doy) + Math.sign(i - doy) * (16 / rr);
             }
             const inSun = info.midnightSun.some(
-              ([s0, s1]) => ((i - s0 + info.n) % info.n) <= s1 - s0,
+              ([s0, s1]) => ((((i - s0) % info.n) + info.n) % info.n) <= s1 - s0,
             );
             const r = GLOBE.ringIn + GLOBE.ringLen + (inSun ? 20 : 14);
             const x = ox + Math.cos(a) * r,
@@ -2090,19 +2154,15 @@
           return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
         };
         const dayLen = (d) => S.duration(d.daylight);
-        // On another date, the day length against today's at the main place, so a jump to
-        // March reads as "Since today: +3h 56m" beside the day-to-day change.
-        const sinceToday = (c) => {
-          if (c.today) return "";
-          const p = c.locs[0];
-          const t = S.localParts(p.loc.tz, Date.now());
-          const ck = `${p.loc.id}|${t.y}-${t.m}-${t.d}`;
-          if (!SOL_DAY.has(ck)) SOL_DAY.set(ck, S.day(p.loc, t.y, t.m, t.d).daylight);
-          const diff = p.day.daylight - SOL_DAY.get(ck);
-          if (Math.abs(diff) < 1000) return "Since today: no change";
-          if (Math.abs(diff) < 60000) return "Since today: within a minute";
-          return `Since today: ${diff < 0 ? "−" : "+"}${gap(Math.abs(diff))}`;
+        // Today's day length at the main place: "today" in a caption always means the real
+        // calendar day, never the date being viewed.
+        const todayDay = (loc) => {
+          const t = S.localParts(loc.tz, Date.now());
+          const ck = `${loc.id}|${t.y}-${t.m}-${t.d}`;
+          if (!TODAY_DAY.has(ck)) TODAY_DAY.set(ck, { date: Date.UTC(t.y, t.m - 1, t.d), day: S.day(loc, t.y, t.m, t.d) });
+          return TODAY_DAY.get(ck);
         };
+        const TODAY_DAY = new Map(); // today's figures, by place and date
         const SOL_DAY = new Map(); // daylight on solstice dates and today, by place and local date
 
         /** A place's skyline drawn small across a tile's time axis (span px wide from x0),
@@ -2250,56 +2310,82 @@
                 ? '<span class="travel">Time travel</span>'
                 : "");
 
-          const deltaTxt =
-            Math.abs(p.delta) < 1000
-              ? "No change"
-              : `${p.delta > 0 ? "+" : "−"}${S.duration(Math.abs(p.delta), true)}`;
+          // The change cell. Viewing today it gives the change since yesterday; viewing another
+          // date it compares that day with today, and the day-to-day change becomes a rate.
+          // Comparisons are words, "longer" or "shorter", never a bare sign.
+          const longer = (ms) => (ms > 0 ? "longer" : "shorter");
+          let change;
+          if (c.today) {
+            change = [
+              "Since yesterday",
+              Math.abs(p.delta) < 1000
+                ? "No change"
+                : `${S.duration(Math.abs(p.delta), true)}<small>${longer(p.delta)}</small>`,
+            ];
+          } else {
+            // Against today. Day lengths are the true lengths rounded to the minute, so two days
+            // under a minute apart never show more than a minute apart: "Under 1m" is then true and
+            // cannot clash with the figures on screen. "Same length" only under a second apart with
+            // the same figure shown; otherwise the shown figures' difference, to the minute.
+            const t = todayDay(p.loc);
+            const exact = d.daylightExact - t.day.daylightExact;
+            const shown = d.daylight - t.day.daylight;
+            const v =
+              Math.abs(exact) < 1000 && Math.abs(shown) < 60000
+                ? "Same<small>length</small>"
+                : Math.abs(exact) < 60000
+                  ? `Under 1m<small>${longer(exact || shown)}</small>`
+                  : `${gap(Math.abs(shown))}<small>${longer(shown)}</small>`;
+            change = [
+              "Compared to today",
+              v,
+              Math.abs(p.delta) < 1000
+                ? "Holding steady"
+                : `${p.delta > 0 ? "Growing" : "Shrinking"} ${S.duration(Math.abs(p.delta), true)} a day`,
+            ];
+          }
           const stat = ([k, v, sub]) =>
             `<div class="stat"><div class="eyebrow">${k}</div><div class="v">${v}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
           const why = polarWhy(d);
           const dayWhy = d.polar === "day" ? "Midnight sun" : d.polar === "night" ? "Polar night" : "";
 
-          // Daylight against midsummer and midwinter: the solstice dates themselves, so this
-          // agrees with the Year entry. Left out where the year has midnight sun or polar night.
+          // Midsummer's and midwinter's own day lengths: the eye compares them with the figure
+          // above, with no sign to misread. Each is the solstice nearest the viewed date, the
+          // winter just gone or the summer to come, so on today's midwinter both figures agree.
+          // Left out where the year has midnight sun or polar night.
           const info = yearInfo(p.loc, c.date.y);
           const plateau = info.maxDl >= S.DAY - 60000 || info.minDl <= 60000;
           let versus = [];
           if (!plateau && !d.polar) {
-            const jan1 = Date.UTC(c.date.y, 0, 1);
             const sol = {};
-            for (const e of info.events) {
-              if (e.kind !== "june" && e.kind !== "december") continue;
-              const lp = S.localParts(p.loc.tz, e.t);
-              const idx = Math.round((Date.UTC(lp.y, lp.m - 1, lp.d) - jan1) / S.DAY);
-              const ck = `${p.loc.id}|${lp.y}-${lp.m}-${lp.d}`;
-              if (!SOL_DAY.has(ck)) SOL_DAY.set(ck, S.day(p.loc, lp.y, lp.m, lp.d).daylight);
-              sol[e.kind] = { idx, dl: SOL_DAY.get(ck) };
+            const sel = Date.UTC(c.date.y, c.date.m - 1, c.date.d);
+            for (const y of [c.date.y - 1, c.date.y, c.date.y + 1]) {
+              for (const e of yearInfo(p.loc, y).events) {
+                if (e.kind !== "june" && e.kind !== "december") continue;
+                const lp = S.localParts(p.loc.tz, e.t);
+                const away = Math.abs(Date.UTC(lp.y, lp.m - 1, lp.d) - sel);
+                if (sol[e.kind] && sol[e.kind].away <= away) continue;
+                const ck = `${p.loc.id}|${lp.y}-${lp.m}-${lp.d}`;
+                if (!SOL_DAY.has(ck)) SOL_DAY.set(ck, S.day(p.loc, lp.y, lp.m, lp.d).daylight);
+                sol[e.kind] = { away, dl: SOL_DAY.get(ck) };
+              }
             }
             if (sol.june && sol.december) {
               const [hi, lo] = sol.june.dl > sol.december.dl ? ["june", "december"] : ["december", "june"];
               const tropics = Math.abs(p.loc.lat) < 10;
-              const nm = (k) => (tropics ? `the ${k === "june" ? "June" : "December"} solstice` : k === hi ? "midsummer" : "midwinter");
-              const doyNow = Math.round((Date.UTC(c.date.y, c.date.m - 1, c.date.d) - jan1) / S.DAY);
-              const cmp = (k) => {
-                const diff = d.daylight - sol[k].dl;
-                const name = nm(k).replace(/^the /, "");
-                const label = name.charAt(0).toUpperCase() + name.slice(1);
-                if (doyNow === sol[k].idx) return `${label}: today`;
-                if (Math.abs(diff) < 60000) return `${label}: within a minute`;
-                return `${label}: ${diff < 0 ? "−" : "+"}${gap(Math.abs(diff))}`;
-              };
-              versus = [cmp(hi), cmp(lo)];
+              const label = (k) => (tropics ? eventName(k, p.loc.lat) : k === hi ? "Midsummer" : "Midwinter");
+              versus = [hi, lo].map((k) => `${label(k)}: ${S.duration(sol[k].dl)}`);
             }
           }
           const ev = nextEvent(c);
           const evName = ev ? eventName(ev.kind, p.loc.lat) : "";
-          const evWhen = ev
-            ? ev.days === 0
-              ? "today"
-              : ev.days === 1
-                ? "tomorrow"
-                : `in ${ev.days} days`
-            : "";
+          // Counted from today only when viewing today; on another date a count would be from
+          // that date, so only "this day" is shown, when the event falls on it.
+          const evWhen = !ev
+            ? ""
+            : c.today
+              ? ev.days === 0 ? "today" : ev.days === 1 ? "tomorrow" : `in ${ev.days} days`
+              : ev.days === 0 ? "this day" : "";
 
           const gold = S.bandText(tz, d.golden),
             blue = S.bandText(tz, d.blue);
@@ -2330,7 +2416,7 @@
               "Daylight",
               `<div class="v">${dayLen(d)}</div>${(dayWhy ? [dayWhy] : versus).map((t) => `<div class="sub">${t}</div>`).join("")}`,
             ),
-            stat(["Since yesterday", deltaTxt, sinceToday(c)]),
+            stat(change),
             stat([
               "Solar noon",
               `${S.at(tz, d.noon)}<small>${d.noonAlt.toFixed(1).replace("-", "−")}°</small>`,
@@ -2354,7 +2440,7 @@
             ev
               ? block(
                   "Year",
-                  `<div class="v">${ev.lp.d} ${App.MON[ev.lp.m - 1]}<small>${evWhen}</small></div><div class="sub">${evName}</div>`,
+                  `<div class="v">${ev.lp.d} ${App.MON[ev.lp.m - 1]}${evWhen ? `<small>${evWhen}</small>` : ""}</div><div class="sub">${evName}</div>`,
                 )
               : "",
           ].join("");
