@@ -2090,7 +2090,20 @@
           return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
         };
         const dayLen = (d) => S.duration(d.daylight);
-        const SOL_DAY = new Map(); // daylight on solstice dates, by place and local date
+        // On another date, the day length against today's at the main place, so a jump to
+        // March reads as "Since today: +3h 56m" beside the day-to-day change.
+        const sinceToday = (c) => {
+          if (c.today) return "";
+          const p = c.locs[0];
+          const t = S.localParts(p.loc.tz, Date.now());
+          const ck = `${p.loc.id}|${t.y}-${t.m}-${t.d}`;
+          if (!SOL_DAY.has(ck)) SOL_DAY.set(ck, S.day(p.loc, t.y, t.m, t.d).daylight);
+          const diff = p.day.daylight - SOL_DAY.get(ck);
+          if (Math.abs(diff) < 1000) return "Since today: no change";
+          if (Math.abs(diff) < 60000) return "Since today: within a minute";
+          return `Since today: ${diff < 0 ? "−" : "+"}${gap(Math.abs(diff))}`;
+        };
+        const SOL_DAY = new Map(); // daylight on solstice dates and today, by place and local date
 
         /** A place's skyline drawn small across a tile's time axis (span px wide from x0),
             wrapped round at the edges like the 24 hours it stands for. kh stretches it upwards. */
@@ -2317,7 +2330,7 @@
               "Daylight",
               `<div class="v">${dayLen(d)}</div>${(dayWhy ? [dayWhy] : versus).map((t) => `<div class="sub">${t}</div>`).join("")}`,
             ),
-            stat(["Since yesterday", deltaTxt]),
+            stat(["Since yesterday", deltaTxt, sinceToday(c)]),
             stat([
               "Solar noon",
               `${S.at(tz, d.noon)}<small>${d.noonAlt.toFixed(1).replace("-", "−")}°</small>`,
