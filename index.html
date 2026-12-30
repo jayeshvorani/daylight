@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Day Light</title>
+    <script>
+      // Phones get their own page. Computers and tablets stay here, and ?desktop keeps a phone
+      // here too. Deleting this script undoes it.
+      if (matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600 && !/[?&]desktop\b/.test(location.search))
+        location.replace("phone.html" + location.search + location.hash);
+    </script>
     <link rel="icon" href="shared/icon.png?v=78" sizes="96x96" type="image/png" />
     <link rel="icon" href="shared/icon.svg?v=78" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="shared/icon-180.png?v=78" />
