@@ -103,7 +103,10 @@
     const live = S.localParts(p0.tz, Date.now());
     const minutes = state.timeMin ?? live.hh * 60 + live.mm + live.ss / 60;
     const { y, m, d } = state.date;
-    const instant = S.localToUtc(p0.tz, y, m, d, 0) + minutes * 60000;
+    // Live is this very moment; any other time is read off that day's clock, which is not simply
+    // minutes since midnight on the days the clocks change.
+    const isLive = state.timeMin == null && y === live.y && m === live.m && d === live.d;
+    const instant = isLive ? Date.now() : S.dayClock(p0.tz, y, m, d).at(minutes);
     const locs = state.locs.map((loc, i) => {
       const lp = S.localParts(loc.tz, instant);
       const today = S.day(loc, lp.y, lp.m, lp.d);
@@ -133,7 +136,7 @@
     });
     state.computed = {
       instant,
-      minutes,
+      minutes: locs[0].minutes, // what the clock really reads, also when the time asked for is skipped
       live: state.timeMin == null,
       today: isToday(),
       date: state.date,
@@ -250,7 +253,7 @@
     if (key === "d") return new Date(Date.UTC(y, m - 1, d + k)).getUTCDate();
     if (key === "m") return MON[(((m - 1 + k) % 12) + 12) % 12];
     if (key === "t") {
-      const base = state.timeMin ?? (state.computed ? state.computed.minutes : 0);
+      const base = state.computed ? state.computed.minutes : (state.timeMin ?? 0);
       const t = (((Math.floor(base) + k * 60) % 1440) + 1440) % 1440;
       return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
     }
@@ -352,9 +355,6 @@
         chip.innerHTML =
           `<span class="loc-dot" style="background:${COLORS[i]}"></span>` +
           `<span class="loc-name">${loc.name}</span>` +
-          (i === 0 && loc.id === "london" && !params.get("locs")
-            ? '<span class="loc-here" title="Your location">⌖</span>'
-            : "") +
           (opts.showTime !== false
             ? `<span class="loc-time">${t}</span>`
             : "") +
@@ -362,12 +362,15 @@
             ? '<button class="loc-x" title="Remove">×</button>'
             : "");
         chip.onclick = (e) => {
+          const live = state.timeMin == null && isToday();
           if (e.target.classList.contains("loc-x")) {
             state.locs.splice(i, 1);
           } else if (i > 0) {
             const [l] = state.locs.splice(i, 1);
             state.locs.unshift(l);
           }
+          // Live stays live: the new main place may already be on another day
+          if (live) state.date = today();
           saveLocs();
           update();
         };
@@ -386,6 +389,21 @@
     }
   }
 
+  // A page may draw itself larger than the window and scale the result down to fit
+  // (App.scale below 1). Elements and the pointer are then measured on screen, so these
+  // give the page's own coordinates. At scale 1 they change nothing.
+  function box(el) {
+    const r = el.getBoundingClientRect();
+    const k = window.App.scale;
+    if (k === 1) return r;
+    return {
+      left: r.left / k, top: r.top / k, right: r.right / k, bottom: r.bottom / k,
+      x: r.left / k, y: r.top / k, width: r.width / k, height: r.height / k,
+    };
+  }
+  const pageW = () => innerWidth / window.App.scale;
+  const pageH = () => innerHeight / window.App.scale;
+
   function openPicker(anchor) {
     closePicker();
     const pop = document.createElement("div");
@@ -393,14 +411,14 @@
     pop.innerHTML =
       '<input class="picker-input" placeholder="Search cities" autocomplete="off"><div class="picker-list"></div>';
     document.body.appendChild(pop);
-    const r = anchor.getBoundingClientRect();
-    const below = r.bottom + 330 < innerHeight;
-    pop.style.left = Math.min(r.left, innerWidth - 300) + "px";
+    const r = box(anchor);
+    const below = r.bottom + 330 < pageH();
+    pop.style.left = Math.min(r.left, pageW() - 300) + "px";
     // Above: clear the whole panel the button sits in, so no value shows half-covered.
     const host = anchor.closest(".glass") || anchor;
-    const top = Math.min(r.top, host.getBoundingClientRect().top);
+    const top = Math.min(r.top, box(host).top);
     if (below) pop.style.top = r.bottom + 8 + "px";
-    else pop.style.bottom = innerHeight - top + 8 + "px";
+    else pop.style.bottom = pageH() - top + 8 + "px";
     const input = pop.querySelector("input");
     const list = pop.querySelector(".picker-list");
     const draw = () => {
@@ -572,6 +590,7 @@
   }
 
   function setTime(minutes) {
+    pending = 0; // drop any scroll still easing in
     state.timeMin =
       minutes == null ? null : Math.max(0, Math.min(1439, minutes));
     update();
@@ -635,11 +654,8 @@
       else if (e.key === "ArrowLeft") stepDrum("d", -1);
       else if (e.key === "ArrowUp") stepDrum("m", -1);
       else if (e.key === "ArrowDown") stepDrum("m", 1);
-      else if (e.key === "t" || e.key === "T") {
-        state.date = today();
-        state.timeMin = null;
-        update();
-      } else if (e.key === "[") travel(-15);
+      else if (e.key === "t" || e.key === "T") backToNow();
+      else if (e.key === "[") travel(-15);
       else if (e.key === "]") travel(15);
       else if (e.key === "Escape") {
         closePicker();
@@ -666,7 +682,7 @@
   function textRects(selector, pad = 14) {
     return [...document.querySelectorAll(selector)]
       .filter((el) => getComputedStyle(el).opacity !== "0" && el.getClientRects().length > 0)
-      .map((el) => el.getBoundingClientRect())
+      .map((el) => box(el))
       .map((r) => ({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad }));
   }
   function inRects(rects, x, y) {
@@ -674,6 +690,8 @@
   }
 
   window.App = {
+    scale: 1,
+    box,
     textRects,
     inRects,
     state,

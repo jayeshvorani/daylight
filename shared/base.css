@@ -239,10 +239,6 @@ body:not(.is-interactive) .only-interactive {
 .loc-name {
   font-weight: 600;
 }
-.loc-here {
-  color: var(--ink-2);
-  font-size: 13px;
-}
 .loc-time {
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;

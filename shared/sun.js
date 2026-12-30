@@ -134,6 +134,53 @@
     ms = guess - tzOffset(tz, ms) * 60000;
     return ms;
   }
+  /** Clock time and real time for one local day. They run together except on the two days a
+      year the clocks change, when one hour is skipped or happens twice.
+      at(m): the instant the clock reads m minutes after midnight. A time that is skipped gives
+      the moment the clocks change, or the day's last moment if the change ends the day;
+      one that happens twice gives the first.
+      of(t): what the clock reads, in minutes after midnight, at an instant of that day. */
+  const clocks = new Map();
+  function dayClock(tz, y, m, d) {
+    const key = `${tz}|${y}-${m}-${d}`;
+    if (clocks.has(key)) return clocks.get(key);
+    const next = new Date(Date.UTC(y, m - 1, d + 1));
+    const start = localToUtc(tz, y, m, d, 0),
+      end = localToUtc(tz, next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0);
+    const o0 = tzOffset(tz, start),
+      shift = tzOffset(tz, end - 1000) - o0;
+    // Midnight itself can be the hour that is skipped
+    let base = minutesOfDay(tz, start);
+    if (base > 720) base -= 1440;
+    let change = Infinity; // minutes after `start` that the clocks change
+    if (shift) {
+      let lo = start,
+        hi = end - 1000;
+      while (hi - lo > 1000) {
+        const mid = (lo + hi) / 2;
+        if (tzOffset(tz, mid) === o0) lo = mid;
+        else hi = mid;
+      }
+      change = Math.round((hi - start) / 60000);
+    }
+    const clock = {
+      start,
+      end,
+      at: (min) => {
+        const e = min - base,
+          t = start + (e < change ? Math.max(0, e) : Math.max(change, e - shift)) * 60000;
+        // Where the day's last hour is the one skipped, stay within the day
+        return min < 1440 ? Math.min(t, end - 1) : t;
+      },
+      of: (t) => {
+        const e = (t - start) / 60000;
+        return base + (e < change ? e : e + shift);
+      },
+    };
+    if (clocks.size > 400) clocks.clear();
+    clocks.set(key, clock);
+    return clock;
+  }
   function minutesOfDay(tz, ms) {
     const p = localParts(tz, ms);
     return p.hh * 60 + p.mm + p.ss / 60;
@@ -326,39 +373,73 @@
   }
 
   /* ---------- moon ---------- */
+  /** The larger terms of the Moon's uneven motion (Meeus, Astronomical Algorithms, table 47.A):
+      degrees, then multiples of the elongation, the Sun's anomaly, the Moon's anomaly and the
+      Moon's distance from its node. */
+  const MOON_TERMS = [
+    [6.288774, 0, 0, 1, 0], [1.274027, 2, 0, -1, 0], [0.658314, 2, 0, 0, 0], [0.213618, 0, 0, 2, 0],
+    [-0.185116, 0, 1, 0, 0], [-0.114332, 0, 0, 0, 2], [0.058793, 2, 0, -2, 0], [0.057066, 2, -1, -1, 0],
+    [0.053322, 2, 0, 1, 0], [0.045758, 2, -1, 0, 0], [-0.040923, 0, 1, -1, 0], [-0.03472, 1, 0, 0, 0],
+    [-0.030383, 0, 1, 1, 0], [0.015327, 2, 0, 0, -2], [-0.012528, 0, 0, 1, 2], [0.01098, 0, 0, 1, -2],
+    [0.010675, 4, 0, -1, 0], [0.010034, 0, 0, 3, 0], [0.008548, 4, 0, -2, 0], [-0.007888, 2, 1, -1, 0],
+    [-0.006766, 2, 1, 0, 0], [-0.005163, 1, 0, -1, 0], [0.004987, 1, 1, 0, 0],
+  ];
+  /** How far the Moon is round its phases at an instant: 0 new, 0.25 first quarter, 0.5 full.
+      It is the angle from the Sun to the Moon, so a phase falls within minutes of the almanac. */
+  function moonFraction(ms) {
+    // The almanac's clock runs about 69 seconds ahead of ours.
+    const T = ((ms + 69000) / DAY + 2440587.5 - 2451545) / 36525;
+    const D = 297.8501921 + 445267.1114034 * T;
+    const M = 357.5291092 + 35999.0502909 * T;
+    const N = 134.9633964 + 477198.8675055 * T;
+    const F = 93.272095 + 483202.0175233 * T;
+    const sin = (deg) => Math.sin(deg * RAD);
+    let angle = 297.8556777 + 445267.1114042 * T - 0.00188 * T * T;
+    for (const [k, d, m, n, f] of MOON_TERMS) angle += k * sin(d * D + m * M + n * N + f * F);
+    angle -= (1.914602 - 0.004817 * T) * sin(M) + 0.019993 * sin(2 * M); // the Sun's own unevenness
+    return (((angle / 360) % 1) + 1) % 1;
+  }
   function moon(ms) {
-    const synodic = 29.530588853;
-    const ref = Date.UTC(2000, 0, 6, 18, 14);
-    let age = ((ms - ref) / DAY) % synodic;
-    if (age < 0) age += synodic;
-    const f = age / synodic;
+    const f = moonFraction(ms);
     const illum = (1 - Math.cos(2 * Math.PI * f)) / 2;
-    // Principal phases are named only within a day of the exact moment.
-    const q = synodic / 4;
+    // A principal phase is named only when its exact moment is within a day.
     const principal = ["New moon", "First quarter", "Full moon", "Last quarter"];
     const between = ["Waxing crescent", "Waxing gibbous", "Waning gibbous", "Waning crescent"];
-    const nearest = Math.round(age / q);
-    const name =
-      Math.abs(age - nearest * q) <= 1 ? principal[nearest % 4] : between[Math.floor(age / q) % 4];
-    return { age, fraction: f, illum, name };
+    const before = Math.floor(moonFraction(ms - DAY) * 4),
+      after = Math.floor(moonFraction(ms + DAY) * 4);
+    return { fraction: f, illum, name: before !== after ? principal[after] : between[after] };
   }
 
-  /** Moon altitude (degrees), low-precision series, good to about a degree. */
+  /** The Moon's distance north or south of the Sun's path (Meeus, table 47.B, larger terms). */
+  const MOON_LAT_TERMS = [
+    [5.128122, 0, 0, 0, 1], [0.280602, 0, 0, 1, 1], [0.277693, 0, 0, 1, -1], [0.173237, 2, 0, 0, -1],
+    [0.055413, 2, 0, -1, 1], [0.046271, 2, 0, -1, -1], [0.032573, 2, 0, 0, 1],
+  ];
+  /** Moon altitude (degrees) as seen from the place, within about a tenth of a degree. Like the
+      sun path, it leaves out the bending of light near the horizon. */
   function moonPosition(ms, lat, lon) {
     const d = ms / DAY + 2440587.5 - 2451545;
-    const L = (218.316 + 13.176396 * d) * RAD;
-    const M = (134.963 + 13.064993 * d) * RAD;
-    const F = (93.272 + 13.22935 * d) * RAD;
-    const lam = L + 6.289 * RAD * Math.sin(M);
-    const beta = 5.128 * RAD * Math.sin(F);
-    const eps = 23.4397 * RAD;
+    const T = (d + 69 / 86400) / 36525;
+    const D = 297.8501921 + 445267.1114034 * T;
+    const M = 357.5291092 + 35999.0502909 * T;
+    const N = 134.9633964 + 477198.8675055 * T;
+    const F = 93.272095 + 483202.0175233 * T;
+    const sin = (deg) => Math.sin(deg * RAD), cos = (deg) => Math.cos(deg * RAD);
+    let lamDeg = 218.3164477 + 481267.88123421 * T, betaDeg = 0;
+    for (const [k, a, m, n, f] of MOON_TERMS) lamDeg += k * sin(a * D + m * M + n * N + f * F);
+    for (const [k, a, m, n, f] of MOON_LAT_TERMS) betaDeg += k * sin(a * D + m * M + n * N + f * F);
+    const lam = lamDeg * RAD, beta = betaDeg * RAD;
+    const eps = (23.4392911 - 0.0130042 * T) * RAD;
     const dec = Math.asin(Math.sin(beta) * Math.cos(eps) + Math.cos(beta) * Math.sin(eps) * Math.sin(lam));
     const ra = Math.atan2(Math.sin(lam) * Math.cos(eps) - Math.tan(beta) * Math.sin(eps), Math.cos(lam));
     const gmst = (280.46061837 + 360.98564736629 * d) * RAD;
     const H = gmst + lon * RAD - ra;
     const latr = lat * RAD;
     const alt = Math.asin(Math.sin(latr) * Math.sin(dec) + Math.cos(latr) * Math.cos(dec) * Math.cos(H));
-    return { alt: alt * DEG };
+    // The Moon is near enough that it stands up to a degree lower from the ground than it would
+    // from the Earth's centre.
+    const km = 385000.56 - 20905.36 * cos(N) - 3699.11 * cos(2 * D - N) - 2955.97 * cos(2 * D);
+    return { alt: Math.atan2(Math.sin(alt) - 6371 / km, Math.cos(alt)) * DEG };
   }
 
   /** Text for a band: { morning, evening } or { single } when merged. */
@@ -425,6 +506,7 @@
     localParts,
     localToUtc,
     minutesOfDay,
+    dayClock,
     day,
     yearDaylight,
     moonPosition,
