@@ -54,14 +54,16 @@
         ids = null;
       }
     }
-    if (!ids || !ids.length) ids = ["london"];
-    state.locs = ids
+    state.locs = (Array.isArray(ids) ? ids : [])
       .map((id) => byId[id])
       .filter(Boolean)
       .slice(0, 3);
-    if (!state.locs.length) state.locs = [byId.london];
+    // Nothing chosen yet: open where the visitor seems to be. Not saved, so it follows them
+    state.guessed = !state.locs.length;
+    if (state.guessed) state.locs = [byId[window.HERE.guess()]];
   }
   function saveLocs() {
+    state.guessed = false;
     if (params.get("locs")) return;
     try {
       localStorage.setItem("sun.locs", JSON.stringify(state.locs.map((l) => l.id)));
@@ -431,16 +433,33 @@
           (fold(c.name).includes(q) || fold(c.country).includes(q)),
       ).slice(0, 40);
       list.innerHTML =
-        hits
+        (q || !window.HERE.canAsk
+          ? ""
+          : '<div class="picker-item picker-here"><span>Use my location</span><span class="picker-country">Nearest city</span></div>') +
+        (hits
           .map(
             (c) =>
               `<div class="picker-item" data-id="${c.id}"><span>${c.name}</span><span class="picker-country">${c.country}</span></div>`,
           )
-          .join("") || '<div class="picker-empty">No match</div>';
+          .join("") || '<div class="picker-empty">No match</div>');
     };
     list.onclick = (e) => {
       const it = e.target.closest(".picker-item");
       if (!it) return;
+      if (it.classList.contains("picker-here")) {
+        const say = (t) => (it.innerHTML = `<span>${t}</span>`);
+        say("Finding your location…");
+        window.HERE.locate().then((c) => {
+          if (state.locs[0].id === c.id) return say(`${c.name} is your nearest city`);
+          const live = state.timeMin == null && isToday();
+          state.locs = window.HERE.put(state.locs, c, state.guessed);
+          if (live) state.date = today();
+          saveLocs();
+          closePicker();
+          update();
+        }, (err) => say(err.message));
+        return;
+      }
       state.locs.push(byId[it.dataset.id]);
       saveLocs();
       closePicker();

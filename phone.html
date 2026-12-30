@@ -5,9 +5,9 @@
     <title>Day Light</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1230" />
-    <link rel="icon" href="shared/icon.png?v=78" sizes="96x96" type="image/png" />
-    <link rel="icon" href="shared/icon.svg?v=78" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="shared/icon-180.png?v=78" />
+    <link rel="icon" href="shared/icon.png?v=79" sizes="96x96" type="image/png" />
+    <link rel="icon" href="shared/icon.svg?v=79" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="shared/icon-180.png?v=79" />
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body { height: 100%; overflow: hidden; background: #05070f; overscroll-behavior: none; }
@@ -264,6 +264,7 @@
       #hits { flex: 1; overflow-y: auto; margin-top: 8px; overscroll-behavior: contain; padding-bottom: var(--sb); }
       #hits button { width: 100%; min-height: 50px; padding: 0 4px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 17px; text-align: left; }
       #hits button span:last-child { font-size: 14px; color: var(--ink-3); }
+      #hits .here span:first-child { color: #ffd28a; }
       #hits p { padding: 20px 4px; color: var(--ink-2); }
     </style>
   </head>
@@ -312,11 +313,12 @@
       </div>
     </div>
 
-    <script src="shared/cities.js?v=78"></script>
-    <script src="shared/world.js?v=78"></script>
-    <script src="shared/sun.js?v=78"></script>
-    <script src="shared/sky.js?v=78"></script>
-    <script src="shared/skylines.js?v=78"></script>
+    <script src="shared/cities.js?v=79"></script>
+    <script src="shared/here.js?v=79"></script>
+    <script src="shared/world.js?v=79"></script>
+    <script src="shared/sun.js?v=79"></script>
+    <script src="shared/sky.js?v=79"></script>
+    <script src="shared/skylines.js?v=79"></script>
     <script>
       (() => {
         const S = Sun, K = Sky, RAD = Math.PI / 180;
@@ -350,9 +352,12 @@
           let ids = params.get("locs")?.split(",");
           if (!ids) try { ids = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem("sun.locs")); } catch { /* storage unavailable */ }
           state.locs = (Array.isArray(ids) ? ids : []).map((id) => byId[id]).filter(Boolean).slice(0, 3);
-          if (!state.locs.length) state.locs = [byId.london];
+          // Nothing chosen yet: open where the visitor seems to be. Not saved, so it follows them
+          state.guessed = !state.locs.length;
+          if (state.guessed) state.locs = [byId[HERE.guess()]];
         }
         function savePlaces() {
+          state.guessed = false;
           if (params.get("locs")) return;
           try { localStorage.setItem(KEY, JSON.stringify(state.locs.map((l) => l.id))); } catch { /* this visit only */ }
         }
@@ -1603,8 +1608,8 @@
         const fold = (t) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/ø/g, "o").replace(/æ/g, "ae").toLowerCase();
         function hits() {
           const q = fold($("q").value.trim()), taken = new Set(state.locs.map((l) => l.id));
-          $("hits").innerHTML = CITIES.filter((c) => !taken.has(c.id) && (fold(c.name).includes(q) || fold(c.country).includes(q)))
-            .map((c) => `<button data-id="${c.id}"><span>${c.name}</span><span>${c.country}</span></button>`).join("") || "<p>No match</p>";
+          $("hits").innerHTML = (q || !HERE.canAsk ? "" : '<button class="here"><span>Use my location</span><span>Nearest city</span></button>') + (CITIES.filter((c) => !taken.has(c.id) && (fold(c.name).includes(q) || fold(c.country).includes(q)))
+            .map((c) => `<button data-id="${c.id}"><span>${c.name}</span><span>${c.country}</span></button>`).join("") || "<p>No match</p>");
         }
         function openSearch() {
           $("q").value = "";
@@ -1623,6 +1628,17 @@
         $("hits").onclick = (e) => {
           const b = e.target.closest("button");
           if (!b) return;
+          if (b.classList.contains("here")) {
+            const say = (t) => (b.innerHTML = `<span>${t}</span>`);
+            $("q").blur();
+            say("Finding your location…");
+            HERE.locate().then((c) => {
+              if (state.locs[0].id === c.id) return say(`${c.name} is your nearest city`);
+              closeSearch();
+              changePlaces(() => (state.locs = HERE.put(state.locs, c, state.guessed)));
+            }, (err) => say(err.message));
+            return;
+          }
           closeSearch();
           changePlaces(() => state.locs.push(byId[b.dataset.id]));
         };

@@ -306,6 +306,9 @@ body:not(.is-interactive) .only-interactive {
   font-size: 14px;
   cursor: pointer;
 }
+.picker-here > span:first-child {
+  color: #ffd28a;
+}
 .picker-item:hover {
   background: rgba(255, 255, 255, 0.12);
 }
