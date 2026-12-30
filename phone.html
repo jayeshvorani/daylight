@@ -112,6 +112,11 @@
         background: rgba(10, 14, 32, 0.5);
         border: 1px solid var(--line);
       }
+      /* Shown for a few seconds as the page opens */
+      #hint { position: absolute; left: 50%; top: 0; transform: translateX(-50%); height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(7, 10, 24, 0.72); font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.45s; }
+      #hint.on { opacity: 1; }
+      #hint svg { width: 16px; height: 16px; fill: none; stroke: #ffd28a; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+      .wide #hint { left: calc((100% + var(--sl) - var(--sr) + 82px) / 2); }
       .travelling #now { opacity: 1; pointer-events: auto; }
 
       /* Sunrise, day length, sunset */
@@ -275,6 +280,7 @@
       </header>
       <button id="now" aria-label="Back to now"><span>Now</span></button>
       <div id="ends"></div>
+      <div id="hint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>Swipe to move through the day<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></div>
       <div id="strip" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="1439"></div>
       <section id="sheet" aria-labelledby="title">
         <div id="bar">
@@ -352,6 +358,7 @@
         }
         const today = () => { const p = S.localParts(state.locs[0].tz, Date.now()); return { y: p.y, m: p.m, d: p.d }; };
         const isToday = () => { const t = today(), d = state.date; return t.y === d.y && t.m === d.m && t.d === d.d; };
+        let demo = null; // while the page shows how it moves: the time to go back to
         const isNow = () => state.timeMin == null && isToday();
         function shiftDate(days, months = 0) {
           let { y, m, d } = state.date;
@@ -1109,14 +1116,29 @@
           ctx.shadowColor = "rgba(0,0,0,0.5)";
           ctx.shadowBlur = 5 * dpr;
           ctx.fillStyle = "#fff";
+          // The handle: arrows show that it can be dragged. At either end it stays on the screen
+          // and only its dot goes on, over the arrow for the way that is closed
+          const hx = clamp(sx, left + 18, right - 18), dot = clamp(sx, left + 9, right - 9), ty = strip + 4;
           ctx.beginPath();
-          ctx.arc(clamp(sx, left + 9, right - 9), strip + 4, 9, 0, 7);
+          ctx.roundRect(hx - 17, ty - 10, 34, 20, 10);
           ctx.fill();
           ctx.shadowBlur = 0;
           ctx.fillStyle = "#0a0e1e";
           ctx.beginPath();
-          ctx.arc(clamp(sx, left + 9, right - 9), strip + 4, 3.5, 0, 7);
+          ctx.arc(dot, ty, 3.5, 0, 7);
           ctx.fill();
+          ctx.strokeStyle = "#0a0e1e";
+          ctx.lineWidth = 1.7;
+          ctx.lineCap = ctx.lineJoin = "round";
+          ctx.beginPath();
+          for (const w of [-1, 1]) if ((dot - hx) * w < 3) {
+            ctx.moveTo(hx + w * 8.5, ty - 3.5);
+            ctx.lineTo(hx + w * 12, ty);
+            ctx.lineTo(hx + w * 8.5, ty + 3.5);
+          }
+          ctx.stroke();
+          ctx.lineCap = "butt";
+          ctx.lineJoin = "miter";
           document.querySelector('meta[name="theme-color"]').content = K.rgb(pal.zenith);
           document.body.style.backgroundColor = K.rgb(pal.zenith); // an iPhone fills the space behind its clock with this
         }
@@ -1130,11 +1152,11 @@
           const a = Math.abs(p.alt);
           $("phase").innerHTML = `${phaseOf(p.alt)} <small>· ${a < 0.5 ? "sun on the horizon" : `sun ${a.toFixed(0)}° ${p.alt >= 0 ? "above" : "below"}${wide ? "" : " the horizon"}`}</small>`;
           const dow = App.DOW[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
-          $("date").innerHTML = (wide ? `${dow.slice(0, 3)} ${dd} ${App.MON[m - 1]} ${y}` : `${dow} ${dd} ${App.MONTHS[m - 1]} ${y}`) + (!c.today ? "<b>Another day</b>" : !c.live ? "<b>Another time</b>" : "");
+          $("date").innerHTML = (wide ? `${dow.slice(0, 3)} ${dd} ${App.MON[m - 1]} ${y}` : `${dow} ${dd} ${App.MONTHS[m - 1]} ${y}`) + (!c.today ? "<b>Another day</b>" : !c.live && !(demo && demo.was == null) ? "<b>Another time</b>" : "");
           const f = rows ? cells(c) : [];
           const facts = (rows === 2 ? [f[3], f[4], f[5], f[8]] : rows ? [f[3], f[8]] : []).join("");
           if (facts !== factsShown) $("facts").innerHTML = factsShown = facts;
-          phone.classList.toggle("travelling", !isNow());
+          phone.classList.toggle("travelling", !(demo ? demo.was == null && isToday() : isNow()));
           const dir = (t) => (t ? `<small>${S.compass(S.position(t, p.loc.lat, p.loc.lon).az)}</small>` : "");
           const end = (k, t) => `<div><span>${k}</span><b>${t ? S.at(tz, t) : "None"}${dir(t)}</b></div>`;
           $("ends").innerHTML = end("Sunrise", d.sunrise) + `<div><span>${d.polar === "day" ? "Midnight sun" : d.polar === "night" ? "Polar night" : "Daylight"}</span><b>${S.duration(d.daylight)}</b></div>` + end("Sunset", d.sunset);
@@ -1237,6 +1259,43 @@
           };
         }
 
+        /* ---------- showing that the sky can be swiped ---------- */
+        // As the page opens the sun glides along and back once, with a few words, then all is still.
+        // It stops at a touch. Shown on three openings at most, and not again after a swipe.
+        const HINT = "daylight.phone.hint";
+        const hinted = (n) => { try { return n == null ? +localStorage.getItem(HINT) || 0 : localStorage.setItem(HINT, n); } catch { return 0; } };
+        const swiped = () => { if (hinted() < 3) hinted(3); };
+        function endDemo() {
+          $("hint").classList.remove("on");
+          if (!demo) return;
+          state.timeMin = demo.was;
+          demo = null;
+          compute(); // a swipe that has just begun starts from this time
+          update();
+        }
+        function startDemo() {
+          if (demo || open || $("search").classList.contains("on") || hinted() >= 3) return;
+          hinted(hinted() + 1);
+          const from = state.computed.minutes, way = from < 720 ? 240 : -240; // towards midday: more to see
+          const me = (demo = { was: state.timeMin });
+          let t = 0, last = performance.now();
+          $("hint").classList.add("on");
+          const step = (now) => {
+            if (demo !== me) return;
+            t += clamp(now - last, 0, 50);
+            last = now;
+            if (t >= 6000) return endDemo();
+            if (!calm.matches && t < 4600) {
+              state.timeMin = from + way * Math.sin(Math.PI * clamp((t - 400) / 4200, 0, 1)) ** 2;
+              compute(); text(); drawSky();
+            } else if (state.timeMin !== me.was) { state.timeMin = me.was; update(); }
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }
+        phone.addEventListener("pointerdown", endDemo, true);
+        phone.addEventListener("keydown", endDemo, true);
+
         /* ---------- moving through the day by touch ---------- */
         {
           let g = null;
@@ -1249,6 +1308,7 @@
             const dx = e.clientX - g.x;
             if (!g.moved && Math.abs(dx) < 6) return;
             g.moved = true;
+            swiped();
             const want = Math.round((dx / geometry().span) * 1440);
             if (want !== g.done && advance(want - g.done)) { g.done = want; update(); }
           };
@@ -1261,7 +1321,7 @@
             state.timeMin = clamp(Math.round(((e.clientX - phone.getBoundingClientRect().left - g.left) / g.span) * 1440), 0, 1439);
             update();
           };
-          strip.onpointerdown = (e) => { strip.setPointerCapture(e.pointerId); on = true; to(e); };
+          strip.onpointerdown = (e) => { strip.setPointerCapture(e.pointerId); on = true; swiped(); to(e); };
           strip.onpointermove = (e) => on && to(e);
           strip.onpointerup = strip.onpointercancel = () => (on = false);
           strip.onkeydown = (e) => {
@@ -2248,6 +2308,7 @@
           // Facts go in the sky only where at least 190 px of it is left for the sun and the city
           const spare = H - TAB - sb - WATER - st - 198 - 190;
           rows = wide ? 0 : spare >= factsH(2) ? 2 : spare >= factsH(1) ? 1 : 0;
+          $("hint").style.top = st + (wide ? 8 : headH() + 12) + "px";
           cv.width = Math.round(W * dpr);
           cv.height = Math.round(H * dpr);
           compute();
@@ -2267,6 +2328,8 @@
         sizer.observe($("probe").firstChild);
         resize();
         if (TITLES[params.get("panel")]) show(params.get("panel"));
+        const early = setTimeout(startDemo, 1200);
+        phone.addEventListener("pointerdown", () => clearTimeout(early), true);
         // At live time, redraw on each minute; at midnight move on to the new day
         let day = JSON.stringify(today());
         const tick = () => {
