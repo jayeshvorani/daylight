@@ -255,14 +255,11 @@
     );
     const c = crossings(loc.lat, loc.lon, start, end);
     const a0 = c.samples[0][1];
-    // With one sunrise and one sunset, daylight is the gap between the two times as
-    // shown, so the figure always matches them. Otherwise, time above the horizon.
-    const r1 = c.sunrise.rise, s1 = c.sunrise.set;
+    // Daylight is the true time above the horizon, rounded to the minute: two days under a
+    // minute apart are then never shown more than a minute apart. It can differ by a minute
+    // from the rounded sunset less the rounded sunrise (decided 21 Dec).
     const daylightExact = timeAbove(c, "sunrise", start, end, a0, H.sunrise);
-    const daylight =
-      r1.length === 1 && s1.length === 1 && r1[0] < s1[0]
-        ? roundMin(s1[0]) - roundMin(r1[0])
-        : roundMin(daylightExact);
+    const daylight = roundMin(daylightExact);
     const first = (arr) => (arr.length ? arr[0] : null);
     const last = (arr) => (arr.length ? arr[arr.length - 1] : null);
     let polar = null;
@@ -405,7 +402,7 @@
     }
     s = s % 60;
     let out = withSeconds
-      ? (h ? `${h}h ` : "") + (h || m ? `${m}m ` : "") + `${s}s`
+      ? (h ? `${h}h ` : "") + (h || m ? `${m}m ` : "") + `${h || m ? String(s).padStart(2, "0") : s}s`
       : `${h}h ${String(m).padStart(2, "0")}m`;
     return (neg ? "−" : "") + out.trim();
   }
