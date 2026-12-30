@@ -89,6 +89,10 @@
       #phase small { font-size: 1em; font-weight: 400; color: var(--ink-2); }
       #date { top: 132px; color: var(--ink-2); transform: translateY(calc(-58px * var(--o))); }
       #date b { margin-left: 8px; font-size: 12px; font-weight: 700; color: #ffd28a; }
+      /* Facts in the sky, under the date, on an upright phone with room for them. The rows have a
+         set height, so the sky below never moves as the words change. */
+      #facts { position: absolute; top: 172px; left: 0; right: 0; display: grid; grid-template-columns: minmax(156px, 1.1fr) 1fr; grid-auto-rows: 62px; gap: 12px 18px; padding-top: 13px; border-top: 1px solid var(--line); opacity: calc(1 - 2.5 * var(--o)); }
+      #facts:empty { display: none; }
       #now {
         position: absolute;
         right: 14px;
@@ -267,6 +271,7 @@
         <div id="clock"></div>
         <div id="phase"></div>
         <div id="date"></div>
+        <div id="facts"></div>
       </header>
       <button id="now" aria-label="Back to now"><span>Now</span></button>
       <div id="ends"></div>
@@ -777,12 +782,13 @@
         }
 
         /* ---------- the skyline: the stretch of it with the best landmarks ---------- */
-        const CROP = 760; // of the skyline's 1600 units, on an upright phone
+        // How much of the skyline's 1600 units an upright phone shows: CROP with a panel open. With
+        // every panel closed the city is drawn larger, down to CROP_IN, unless it is a tall one
+        const CROP = 760, CROP_IN = 540, TALLEST = 130;
         const skyCache = new Map();
         function skylineOf(id) {
           const src = SKYLINES[id] || SKYLINES.generic;
-          const s = wide ? Math.max(W / src.w, 0.58) : W / CROP;
-          const key = id + "@" + s;
+          const key = id + "@" + W + wide;
           if (skyCache.has(key)) return skyCache.get(key);
           const mk = (list) => list.map((p) => ({ path: new Path2D(p.d), rule: p.rule }));
           const L3 = { far: mk(src.far), near: mk(src.near), mark: mk(src.mark) };
@@ -800,13 +806,16 @@
           };
           const q = 0.25, fw = src.w * q, fh = src.h * q;
           const mt = tops(paint(["mark"], fw, fh, q), fw, fh), nt = tops(paint(["near"], fw, fh, q), fw, fh);
+          let high = 0;
+          for (let i = 0; i < fw; i++) high = Math.max(high, mt[i] / q, nt[i] / q);
+          const s = wide ? Math.max(W / src.w, 0.58) : W / clamp((high * W) / TALLEST, CROP_IN, CROP);
           const starts = new Map();
           // Where to start drawing, in skyline units, so that the screen between a and b px shows
           // the best stretch: tall landmarks count for it, landmarks cut by its edge against it
-          const startFor = (a, b) => {
-            const k = Math.round(a) + "|" + Math.round(b);
+          const startFor = (a, b, z = 1) => {
+            const k = Math.round(a) + "|" + Math.round(b) + "|" + z;
             if (starts.has(k)) return starts.get(k);
-            const from = Math.round((a / s) * q), n = Math.round(((b - a) / s) * q), end = Math.max(0, fw - from - n);
+            const from = Math.round((a / s / z) * q), n = Math.round(((b - a) / s / z) * q), end = Math.max(0, fw - from - n);
             let best = end / 2, score = -Infinity;
             for (let x = 0; x <= end; x += 2) {
               let v = 0;
@@ -826,19 +835,19 @@
           const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
           for (let y = h - 4; y > 4; y -= 4) for (let x = 3; x < w - 3; x += 3)
             if (solid(near, x, y) && solid(near, x, y - 3) && solid(near, x - 2, y) && solid(near, x + 2, y) && !solid(mark, x, y) && r() < 0.17) windows.push([x, h - y]);
-          const out = { src, L: L3, s, x0: 0, startFor, top, windows };
+          const out = { src, L: L3, s, z: 1, out: wide ? 1 : W / CROP / s, x0: 0, startFor, top, windows };
           if (skyCache.size > 12) skyCache.clear();
           skyCache.set(key, out);
           return out;
         }
         const roofAt = (sk, x, half, k) => {
           let m = 0;
-          const c = x + sk.x0 * sk.s;
-          for (let i = Math.max(0, Math.round(c - half)); i <= Math.min(sk.top.length - 1, c + half); i++) m = Math.max(m, sk.top[i]);
-          return m * k;
+          const c = x / sk.z + sk.x0 * sk.s, w = half / sk.z;
+          for (let i = Math.max(0, Math.round(c - w)); i <= Math.min(sk.top.length - 1, c + w); i++) m = Math.max(m, sk.top[i]);
+          return m * k * sk.z;
         };
         function drawSkyline(sk, k, hy, pal, alt, sx) {
-          const dark = [4, 6, 16], s = sk.s, h0 = sk.src.h;
+          const dark = [4, 6, 16], z = sk.z, s = sk.s * z, h0 = sk.src.h;
           const fill = (names, col) => { ctx.fillStyle = col; for (const n of names) for (const q of sk.L[n]) ctx.fill(q.path, q.rule); };
           const at = (dx = 0, dy = 0) => ctx.setTransform(dpr * s, 0, 0, dpr * s * k, dpr * (dx - sk.x0 * s), dpr * (hy + dy - h0 * s * k));
           ctx.save();
@@ -876,8 +885,8 @@
           if (night) {
             ctx.fillStyle = `rgba(255,214,150,${0.85 * night})`;
             for (const [x, h] of sk.windows) {
-              const sx0 = x - sk.x0 * s;
-              if (sx0 > 0 && sx0 < W) ctx.fillRect(sx0, hy - h * k, 1.4, 1.5);
+              const sx0 = x * z - sk.x0 * s;
+              if (sx0 > 0 && sx0 < W) ctx.fillRect(sx0, hy - h * k * z, 1.4, 1.5);
             }
           }
         }
@@ -903,6 +912,9 @@
         const SIDE = 64; // the column of buttons on a phone held sideways
         const panelW = () => Math.max(344, Math.round(W * 0.4));
         const openness = () => clamp(cur / (wide ? panelW() : 190), 0, 1);
+        let rows = 0; // rows of facts in the sky, set in resize()
+        const factsH = (n) => (n ? 62 * n + 12 * (n - 1) + 14 : 0);
+        const headH = () => (rows ? 182 + factsH(rows) : 172); // the words at the top, every panel closed
         /** left and span: the part of the width that stands for the 24 hours. */
         function geometry() {
           if (wide) {
@@ -911,7 +923,7 @@
           }
           const o = openness(), tabTop = H - TAB - sb;
           const hy = tabTop - cur - lerp(WATER, WATER_OPEN, o);
-          return { o, tabTop, hy, top: st + lerp(172, 112, o) + 16, strip: hy + lerp(84, 44, o), head: st + lerp(172, 112, o), left: 0, span: W };
+          return { o, tabTop, hy, top: st + lerp(headH() + (rows ? 10 : 0), 112, o) + 16, strip: hy + lerp(84, 44, o), head: st + lerp(headH(), 112, o), left: 0, span: W };
         }
         function drawSky() {
           const c = state.computed;
@@ -929,7 +941,10 @@
           $("sheet").style.transform = wide ? `translateX(${right}px)` : `translateY(${g0.tabTop - cur}px)`;
           const p = c.locs[0], pal = K.palette(p.alt, p.season), path = dayPath(p);
           const deep = wide ? 0.2 : lerp(0.5, 0.2, o);
-          const yOf = (a) => (a >= 0 ? hy - (a * (hy - top)) / 90 : hy + Math.min(-a, 60) * deep);
+          // The top of the sky. Upright it is just above the highest the sun gets at this place all year,
+          // so winter still looks low beside summer; the 6 degrees over are for the Moon, which goes higher
+          const ceil = wide ? 90 : Math.min(90, 90 - Math.max(0, Math.abs(p.loc.lat) - 23.44) + 6);
+          const yOf = (a) => (a >= 0 ? hy - (Math.min(a, ceil) * (hy - top)) / ceil : hy + Math.min(-a, 60) * deep);
           const xOf = (m) => left + (m / 1440) * span;
           const sx = xOf(p.minutes), sy = yOf(p.alt);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -944,8 +959,9 @@
             ctx.fillStyle = "#fff";
             for (const [x, y, r, a] of stars) {
               const yy = y * hy;
-              if (yy < g0.head + 2 && x * W < left + 285) continue; // clear of the time and date
-              ctx.globalAlpha = starA * a * clamp((hy - yy) / 140, 0, 1);
+              if (yy < Math.min(g0.head, st + 172) + 2 && x * W < left + 285) continue; // clear of the time and date
+              const facts = rows && yy > st + 172 && yy < st + headH() + 4 ? clamp(2.5 * o, 0, 1) : 1; // and of the facts
+              ctx.globalAlpha = facts * starA * a * clamp((hy - yy) / 140, 0, 1);
               ctx.beginPath();
               ctx.arc(x * W, yy, r, 0, 7);
               ctx.fill();
@@ -993,7 +1009,8 @@
             ctx.setLineDash([]);
           };
           const sk = skylineOf(p.loc.id);
-          sk.x0 = wide ? lerp(sk.startFor(sl, W - sr - SIDE), sk.startFor(sl, W - sr - SIDE - panelW()), o) : sk.startFor(0, W);
+          sk.x0 = wide ? lerp(sk.startFor(sl, W - sr - SIDE), sk.startFor(sl, W - sr - SIDE - panelW()), o) : lerp(sk.startFor(0, W), sk.startFor(0, W, sk.out), o);
+          sk.z = lerp(1, sk.out, o); // the city steps back as a panel opens
           const k = clamp((hy - top) / 200, 0.82, 1);
           trace(false, 0.32);
           trace(true, 0.9);
@@ -1101,9 +1118,11 @@
           ctx.arc(clamp(sx, left + 9, right - 9), strip + 4, 3.5, 0, 7);
           ctx.fill();
           document.querySelector('meta[name="theme-color"]').content = K.rgb(pal.zenith);
+          document.body.style.backgroundColor = K.rgb(pal.zenith); // an iPhone fills the space behind its clock with this
         }
 
         /* ---------- words that are always visible ---------- */
+        let factsShown = "";
         function text() {
           const c = state.computed, p = c.locs[0], tz = p.loc.tz, d = p.day, { y, m, d: dd } = c.date;
           $("where").innerHTML = `${p.loc.name}<small>${S.tzLabel(tz, c.instant)}</small>`;
@@ -1112,6 +1131,9 @@
           $("phase").innerHTML = `${phaseOf(p.alt)} <small>· ${a < 0.5 ? "sun on the horizon" : `sun ${a.toFixed(0)}° ${p.alt >= 0 ? "above" : "below"}${wide ? "" : " the horizon"}`}</small>`;
           const dow = App.DOW[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
           $("date").innerHTML = (wide ? `${dow.slice(0, 3)} ${dd} ${App.MON[m - 1]} ${y}` : `${dow} ${dd} ${App.MONTHS[m - 1]} ${y}`) + (!c.today ? "<b>Another day</b>" : !c.live ? "<b>Another time</b>" : "");
+          const f = rows ? cells(c) : [];
+          const facts = (rows === 2 ? [f[3], f[4], f[5], f[8]] : rows ? [f[3], f[8]] : []).join("");
+          if (facts !== factsShown) $("facts").innerHTML = factsShown = facts;
           phone.classList.toggle("travelling", !isNow());
           const dir = (t) => (t ? `<small>${S.compass(S.position(t, p.loc.lat, p.loc.lon).az)}</small>` : "");
           const end = (k, t) => `<div><span>${k}</span><b>${t ? S.at(tz, t) : "None"}${dir(t)}</b></div>`;
@@ -2223,6 +2245,9 @@
           sr = pr.firstChild.offsetWidth;
           wide = W >= 500 && H < 480;
           phone.classList.toggle("wide", wide);
+          // Facts go in the sky only where at least 190 px of it is left for the sun and the city
+          const spare = H - TAB - sb - WATER - st - 198 - 190;
+          rows = wide ? 0 : spare >= factsH(2) ? 2 : spare >= factsH(1) ? 1 : 0;
           cv.width = Math.round(W * dpr);
           cv.height = Math.round(H * dpr);
           compute();
