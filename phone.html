@@ -150,6 +150,7 @@
         background: rgba(7, 10, 24, 0.72);
         border-top: 1px solid var(--line);
         z-index: 3;
+        touch-action: none;
       }
       #tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
       #tabs svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -385,6 +386,19 @@
           return true;
         }
         function backToNow() { state.date = today(); state.timeMin = null; update(); }
+        // Goes back to now by itself, some seconds after the last touch. Not while a panel is
+        // open, as its figures may be being read: the wait starts when it closes.
+        const REST = 10000, held = new Set();
+        let rest = 0;
+        function awaitRest() {
+          clearTimeout(rest);
+          rest = setTimeout(() => {
+            if (!open && !held.size && !demo && !isNow()) backToNow();
+          }, REST);
+        }
+        addEventListener("pointerdown", (e) => { held.add(e.pointerId); clearTimeout(rest); }, true);
+        for (const up of ["pointerup", "pointercancel"]) addEventListener(up, (e) => { held.delete(e.pointerId); awaitRest(); }, true);
+        addEventListener("keydown", awaitRest, true);
 
         function compute() {
           const p0 = state.locs[0], live = S.localParts(p0.tz, Date.now());
@@ -1216,7 +1230,10 @@
             fitPanel(); // the width first: the small skies are drawn to it
             fillPanel();
             fitPanel();
-          } else goal = 0;
+          } else {
+            goal = 0;
+            awaitRest();
+          }
           slide();
         }
         let raf = 0, last = 0;
@@ -1304,31 +1321,36 @@
         /* ---------- moving through the day by touch ---------- */
         {
           let g = null;
+          // Only a swipe that sets off sideways counts. One that sets off up or down does nothing.
+          const sideways = (g, e) => {
+            const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+            if (!g.moved && Math.max(dx, dy) >= 6) { g.moved = true; g.off = dy >= dx; }
+            return g.moved && !g.off;
+          };
           cv.onpointerdown = (e) => {
             cv.setPointerCapture(e.pointerId);
-            g = { x: e.clientX, moved: false, done: 0 };
+            g = { x: e.clientX, y: e.clientY, moved: false, off: false, done: 0 };
           };
           cv.onpointermove = (e) => {
-            if (!g) return;
-            const dx = e.clientX - g.x;
-            if (!g.moved && Math.abs(dx) < 6) return;
-            g.moved = true;
+            if (!g || !sideways(g, e)) return;
             swiped();
-            const want = Math.round((dx / geometry().span) * 1440);
+            const want = Math.round(((e.clientX - g.x) / geometry().span) * 1440);
             if (want !== g.done && advance(want - g.done)) { g.done = want; update(); }
           };
           cv.onpointerup = () => { if (g && !g.moved && open) show(null); g = null; };
           cv.onpointercancel = () => (g = null);
           const strip = $("strip");
-          let on = false;
+          let on = null;
           const to = (e) => {
+            swiped();
             const g = geometry();
             state.timeMin = clamp(Math.round(((e.clientX - phone.getBoundingClientRect().left - g.left) / g.span) * 1440), 0, 1439);
             update();
           };
-          strip.onpointerdown = (e) => { strip.setPointerCapture(e.pointerId); on = true; swiped(); to(e); };
-          strip.onpointermove = (e) => on && to(e);
-          strip.onpointerup = strip.onpointercancel = () => (on = false);
+          strip.onpointerdown = (e) => { strip.setPointerCapture(e.pointerId); on = { x: e.clientX, y: e.clientY, moved: false, off: false }; };
+          strip.onpointermove = (e) => { if (on && sideways(on, e)) to(e); };
+          strip.onpointerup = (e) => { if (on && !on.moved) to(e); on = null; }; // a tap
+          strip.onpointercancel = () => (on = null);
           strip.onkeydown = (e) => {
             const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 60, PageDown: -60 }[e.key];
             if (by && advance(by)) { e.preventDefault(); update(); }
