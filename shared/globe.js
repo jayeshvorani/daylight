@@ -1,6 +1,7 @@
 /* The globe and its year ring, for both pages. The page gives it a canvas and says where it sits:
-   now() returns the globe's scale, the screen's pixel ratio and what is in the sky behind it. */
-window.makeGlobe = ({ App, canvas: gcv, GLOBE, GPAD, GLOBE_POS, L, skylineFor, skylineAt, daynessOf, keyBox, now }) => {
+   now() returns the globe's scale, the screen's pixel ratio and what is in the sky behind it.
+   drawn() is called after each drawing, once the ring's labels have their places. */
+window.makeGlobe = ({ App, canvas: gcv, GLOBE, GPAD, GLOBE_POS, L, skylineFor, skylineAt, daynessOf, keyBox, now, drawn = () => {} }) => {
   const S = window.Sun,
     K = window.Sky,
     { ringInfo } = window.Year,
@@ -642,6 +643,7 @@ window.makeGlobe = ({ App, canvas: gcv, GLOBE, GPAD, GLOBE_POS, L, skylineFor, s
       ringRaf = requestAnimationFrame(() =>
         drawGlobe(App.state.computed),
       );
+    drawn();
   }
 
   let drag = null;

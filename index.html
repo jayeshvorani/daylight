@@ -24,7 +24,7 @@
     <link rel="icon" href="shared/icon.png?v=81" sizes="96x96" type="image/png" />
     <link rel="icon" href="shared/icon.svg?v=81" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="shared/icon-180.png?v=81" />
-    <link rel="stylesheet" href="shared/base.css?v=83" />
+    <link rel="stylesheet" href="shared/base.css?v=84" />
     <style>
       #sky {
         position: fixed;
@@ -572,15 +572,15 @@
       >
     </div>
 
-    <script src="shared/cities.js?v=83"></script>
-    <script src="shared/here.js?v=83"></script>
-    <script src="shared/world.js?v=83"></script>
-    <script src="shared/sun.js?v=83"></script>
-    <script src="shared/sky.js?v=83"></script>
-    <script src="shared/app.js?v=83"></script>
-    <script src="shared/skylines.js?v=83"></script>
-    <script src="shared/year.js?v=83"></script>
-    <script src="shared/globe.js?v=83"></script>
+    <script src="shared/cities.js?v=84"></script>
+    <script src="shared/here.js?v=84"></script>
+    <script src="shared/world.js?v=84"></script>
+    <script src="shared/sun.js?v=84"></script>
+    <script src="shared/sky.js?v=84"></script>
+    <script src="shared/app.js?v=84"></script>
+    <script src="shared/skylines.js?v=84"></script>
+    <script src="shared/year.js?v=84"></script>
+    <script src="shared/globe.js?v=84"></script>
     <script>
       (() => {
         const S = Sun,
@@ -760,6 +760,13 @@
         let gs = 1; // globe scale, reduced on short windows so it clears the horizon
         const STRIP_UNIT = 22; // height of one comparison strip with its label
         let moonDrawn = []; // the Moon's disc and name, where drawn
+        let moonAt = null; // its place in the sky, and how far the ring's labels were from it when drawn
+        /** How far a point in the sky is from the nearest label or marker of the globe's ring. */
+        const ringGap = (x, y) => {
+          const gp = GLOBE_POS();
+          return Math.min(Infinity, ...globe.labels.map((b) =>
+            Math.hypot(Math.max(gp.left + b.l * gs - x, x - gp.left - b.r * gs, 0), Math.max(gp.top + b.t * gs - y, y - gp.top - b.b * gs, 0))));
+        };
         const L = () => {
           // Keep the panels above the Dock. Screens under 900 px tall (13-inch Air at
           // 1280 x 832) get a slightly smaller Dock allowance and tighter spacing.
@@ -1234,28 +1241,30 @@
           const moonAvoids = eventLabels.filter((e) => !e.water).map((e) => ({ cx: e.cx, tw: e.tw, ly: e.y }));
           if (noon) moonAvoids.push({ cx: noon.x, tw: noon.nw + 8, ly: noon.y });
           moonDrawn = [];
+          moonAt = null;
           // The moon shares the sun's moment, so its x is the sun's; hide its disc when it would sit on the sun.
           const gpm = GLOBE_POS();
           const myAt = yFor(l, moonAlt),
             mxAt = Math.max(14, Math.min(W - 14, sx));
-          // Also left out where it would land on the globe or its ring labels.
           const gpd = GPAD();
           const gcx = gpm.left + (GLOBE.w / 2 + gpd.x) * gs,
             gcy = gpm.top + (GLOBE.h / 2 + gpd.y) * gs;
-          const onGlobe =
-            Math.hypot(mxAt - gcx, myAt - gcy) <
-            (GLOBE.ringIn + GLOBE.ringLen + 20) * gs + 70;
-          // The Moon and its name keep clear of the header, the place tiles, the ring key and the
-          // hint bar
-          const fixed = [tilesR, App.box($("head")), App.box($("globeKey")), hintR].filter((q) => q.width > 0);
+          // It passes behind the globe, which is drawn over the sky
+          const fromGlobe = Math.hypot(mxAt - gcx, myAt - gcy);
+          const keyR = App.box($("globeKey"));
+          // It keeps clear of the header, the place tiles and the hint bar, and its name of the ring
+          // key too
+          const fixed = [tilesR, App.box($("head")), hintR].filter((q) => q.width > 0);
           const onFixed = (b) => fixed.some((q) => b.r > q.left - 8 && b.l < q.right + 8 && b.t < q.bottom + 8 && b.b > q.top - 8);
           const onDisc = onFixed({ l: mxAt - 13, r: mxAt + 13, t: myAt - 13, b: myAt + 13 });
-          if (moonAlt > 0 && Math.abs(myAt - sy) > 36 && !onGlobe && !onDisc) {
+          if (moonAlt > 0 && Math.abs(myAt - sy) > 36 && fromGlobe > GLOBE.R * gs - 11 && !onDisc) {
             // It always stays on its path, as its height is real. Its name gives way to the labels;
-            // where the disc itself passes one, it goes behind the text and dims.
+            // where the disc itself passes one, the ring or its key, it goes behind and dims.
             const my = myAt;
             const mx = mxAt;
-            const gap = Math.min(Infinity, ...moonAvoids.map((e) =>
+            moonAt = { x: mx, y: my, gap: Math.min(20, ringGap(mx, my)) };
+            const gap = Math.min(moonAt.gap, fromGlobe - (GLOBE.ringIn + GLOBE.ringLen) * gs,
+              Math.hypot(Math.max(keyR.left - mx, mx - keyR.right, 0), Math.max(keyR.top - my, my - keyR.bottom, 0)), ...moonAvoids.map((e) =>
               Math.hypot(Math.max(e.cx - e.tw + 8 - mx, mx - e.cx - e.tw + 8, 0), Math.max(e.ly - 9 - my, my - e.ly - 3, 0))));
             ctx.save();
             ctx.globalAlpha = 0.35 + 0.65 * Math.max(0, Math.min(1, (gap - 7) / 8));
@@ -1285,7 +1294,7 @@
             const discShows = l.hy - lowest > my - 11 + 2;
             const clearAt = (x0, cy) =>
               l.hy - skylineAt(sk, x0 + lw / 2, lw / 2 + 6) > cy + 6 + 6 && (sx < x0 - 6 || sx > x0 + lw + 6) &&
-              x0 >= 4 && x0 + lw <= W - 4 && !onFixed({ l: x0, r: x0 + lw, t: cy - 7, b: cy + 7 }) &&
+              x0 >= 4 && x0 + lw <= W - 4 && !(x0 < keyR.right + 8 && x0 + lw > keyR.left - 8 && cy - 7 < keyR.bottom + 8 && cy + 7 > keyR.top - 8) && !onFixed({ l: x0, r: x0 + lw, t: cy - 7, b: cy + 7 }) &&
               Math.hypot(Math.max(x0 - gcx, gcx - x0 - lw, 0), cy - gcy) > (GLOBE.ringIn + GLOBE.ringLen + 20) * gs + 62 &&
               !moonAvoids.some((e) => x0 < e.cx + e.tw && x0 + lw > e.cx - e.tw && cy + 7 > e.ly - 25 && cy - 7 < e.ly + 22); // a line apart, or the two read as one
             const sides = mx < W - 80 ? [1, -1] : [-1, 1];
@@ -1456,7 +1465,7 @@
             const x = high.top[0] * W, y = yFor(l, high.top[1]) - 9, half = ctx.measureText("Midsummer").width / 2;
             const b = { l: x - half, r: x + half, t: y - 9, b: y + 6 };
             const near = (q) => q.l < b.r + 8 && q.r > b.l - 8 && q.t < b.b + 4 && q.b > b.t - 4;
-            if (!onFixed(b) && !moonDrawn.some(near) && Math.hypot(sx - x, sy - y) > half + 21 &&
+            if (!onFixed(b) && !near({ l: keyR.left, r: keyR.right, t: keyR.top, b: keyR.bottom }) && !moonDrawn.some(near) && Math.hypot(sx - x, sy - y) > half + 21 &&
                 Math.hypot(Math.max(b.l - gcx, gcx - b.r, 0), y - gcy) > (GLOBE.ringIn + GLOBE.ringLen + 20) * gs + 62) {
               ctx.fillStyle = `rgba(255,255,255,${0.6 * Math.min(1, (gain - 44) / 24)})`;
               ctx.fillText("Midsummer", x, y);
@@ -1588,6 +1597,9 @@
           App, canvas: gcv, GLOBE, GPAD, GLOBE_POS, L, skylineFor, skylineAt, daynessOf,
           keyBox: () => App.box($("globeKey")),
           now: () => ({ gs, dpr, skyPath, skyLabels }),
+          drawn() { // the Moon dims behind the ring's labels, so draw it again if they have moved past it
+            if (moonAt && Math.abs(Math.min(20, ringGap(moonAt.x, moonAt.y)) - moonAt.gap) > 0.5) drawSky(App.state.computed);
+          },
         });
         App.followPlace = globe.follow;
 
