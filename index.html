@@ -284,7 +284,7 @@
         margin-left: 2px;
         padding-left: 12px;
       }
-      /* The opening demo's few words, in the clear space under the drums, at the panel's width */
+      /* What the drums are for: always shown, in the clear space under them, at the panel's width */
       .show-how {
         position: absolute;
         left: -1px;
@@ -302,11 +302,6 @@
         font-weight: 600;
         white-space: nowrap;
         pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.45s;
-      }
-      .is-showing .show-how {
-        opacity: 1;
       }
       .show-how svg {
         width: 18px;
@@ -550,7 +545,7 @@
     <div class="panel-date glass">
       <button class="close" id="close" title="Back to now (Esc)">×</button>
       <div id="drums"></div>
-      <div class="show-how" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5" /></svg>Scroll on the day, month, year or time to change it</div>
+      <div class="show-how"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5" /></svg>Scroll on the day, month, year or time to change it</div>
     </div>
     <div class="panel-stats glass">
       <div id="statsInt" style="display: contents"></div>
