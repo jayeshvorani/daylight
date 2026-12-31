@@ -54,7 +54,7 @@
         ids = null;
       }
     }
-    state.locs = (Array.isArray(ids) ? ids : [])
+    state.locs = [...new Set(Array.isArray(ids) ? ids : [])]
       .map((id) => byId[id])
       .filter(Boolean)
       .slice(0, 3);
@@ -245,6 +245,7 @@
 
   function backToNow() {
     pending = 0; // drop any scroll still easing in
+    App.followPlace(); // the globe turns back to the main place too
     state.date = today();
     state.timeMin = null;
     update();
@@ -265,14 +266,12 @@
   function renderDrums() {
     if (!state.date) return;
     for (const drum of drums) {
-      const itemH =
-        drum.wrap.querySelector(".odo-window").clientHeight / 1 || 60;
       for (const it of drum.items) {
         const pos = it.k + drum.anim;
         const ang = pos * 34;
         const visible = Math.abs(pos) < 2.6;
         it.el.textContent = visible ? drumValue(drum.def.key, it.k) : "";
-        it.el.style.transform = `translateY(${-50 + 0}%) rotateX(${-ang}deg) translateZ(var(--odo-r))`;
+        it.el.style.transform = `translateY(-50%) rotateX(${-ang}deg) translateZ(var(--odo-r))`;
         it.el.style.opacity = Math.max(
           0,
           Math.cos(Math.min(Math.PI / 2, (Math.abs(ang) * Math.PI) / 180)) **
@@ -280,7 +279,6 @@
         ).toFixed(3);
         it.el.classList.toggle("is-current", Math.abs(pos) < 0.5);
       }
-      void itemH;
     }
     document.querySelectorAll(".odo-sub").forEach((s) => {
       const { y, m, d } = state.date;
@@ -341,6 +339,16 @@
   }
 
   /* ---------- locations ---------- */
+  /** Changes the places. A page showing the live time keeps to it: the new main place may
+      already be on another day. */
+  function changePlaces(edit) {
+    const live = state.timeMin == null && isToday();
+    edit();
+    if (live) state.date = today();
+    App.followPlace();
+    saveLocs();
+    update();
+  }
   const locEls = [];
   function mountLocations(el, opts = {}) {
     el.classList.add("locs");
@@ -349,12 +357,22 @@
   }
   function renderLocations() {
     const c = state.computed;
-    for (const { el, opts } of locEls) {
+    const time = (loc) => (c ? S.hm(loc.tz, c.instant) : "");
+    const ids = state.locs.map((l) => l.id).join();
+    for (const loc of locEls) {
+      const { el, opts } = loc;
+      // The same places: only their times change, so a press or the keyboard's place is not lost
+      if (loc.ids === ids) {
+        el.querySelectorAll(".loc-time").forEach((t, i) => (t.textContent = time(state.locs[i])));
+        continue;
+      }
+      loc.ids = ids;
+      const focused = el.contains(document.activeElement);
       el.innerHTML = "";
       state.locs.forEach((loc, i) => {
         const chip = document.createElement("div");
         chip.className = "loc-chip" + (i === 0 ? " is-primary" : "");
-        const t = c ? S.hm(loc.tz, c.instant) : "";
+        const t = time(loc);
         chip.innerHTML =
           `<span class="loc-dot" style="background:${COLORS[i]}"></span>` +
           `<span class="loc-name">${loc.name}</span>` +
@@ -362,21 +380,22 @@
             ? `<span class="loc-time">${t}</span>`
             : "") +
           (state.locs.length > 1
-            ? '<button class="loc-x" title="Remove">×</button>'
+            ? `<button class="loc-x" title="Remove" aria-label="Remove ${loc.name}">×</button>`
             : "");
         chip.onclick = (e) => {
-          const live = state.timeMin == null && isToday();
-          if (e.target.classList.contains("loc-x")) {
-            state.locs.splice(i, 1);
-          } else if (i > 0) {
-            const [l] = state.locs.splice(i, 1);
-            state.locs.unshift(l);
-          }
-          // Live stays live: the new main place may already be on another day
-          if (live) state.date = today();
-          saveLocs();
-          update();
+          if (e.target.classList.contains("loc-x")) changePlaces(() => state.locs.splice(i, 1));
+          else if (i > 0) changePlaces(() => state.locs.unshift(...state.locs.splice(i, 1)));
         };
+        if (i > 0) {
+          chip.tabIndex = 0;
+          chip.setAttribute("role", "button");
+          chip.setAttribute("aria-label", `Make ${loc.name} the main place`);
+          chip.onkeydown = (e) => {
+            if (e.target !== chip || (e.key !== "Enter" && e.key !== " ")) return;
+            e.preventDefault();
+            chip.click();
+          };
+        }
         el.appendChild(chip);
       });
       if (state.locs.length < 3) {
@@ -389,6 +408,7 @@
         };
         el.appendChild(add);
       }
+      if (focused) el.querySelector("[tabindex], button")?.focus();
     }
   }
 
@@ -412,7 +432,7 @@
     const pop = document.createElement("div");
     pop.className = "picker glass";
     pop.innerHTML =
-      '<input class="picker-input" placeholder="Search cities" autocomplete="off"><div class="picker-list"></div>';
+      '<input class="picker-input" placeholder="Search cities" aria-label="Search cities" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="picker-list"><div class="picker-list" id="picker-list" role="listbox" aria-label="Cities"></div>';
     document.body.appendChild(pop);
     const r = box(anchor);
     const below = r.bottom + 330 < pageH();
@@ -424,6 +444,21 @@
     else pop.style.bottom = pageH() - top + 8 + "px";
     const input = pop.querySelector("input");
     const list = pop.querySelector(".picker-list");
+    // The row the arrow keys are on, which Enter picks. Typing puts it on the first match
+    let row = -1;
+    const mark = (n) => {
+      const rows = [...list.querySelectorAll(".picker-item")];
+      row = rows.length ? Math.max(-1, Math.min(rows.length - 1, n)) : -1;
+      rows.forEach((el, i) => {
+        el.id = "picker-" + i;
+        el.setAttribute("role", "option");
+        el.setAttribute("aria-selected", i === row);
+        el.classList.toggle("is-active", i === row);
+      });
+      if (row < 0) return input.removeAttribute("aria-activedescendant");
+      input.setAttribute("aria-activedescendant", "picker-" + row);
+      rows[row].scrollIntoView({ block: "nearest" });
+    };
     const draw = () => {
       const fold = (t) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/ø/g, "o").replace(/æ/g, "ae").toLowerCase();
       const q = fold(input.value.trim());
@@ -443,6 +478,7 @@
               `<div class="picker-item" data-id="${c.id}"><span>${c.name}</span><span class="picker-country">${c.country}</span></div>`,
           )
           .join("") || '<div class="picker-empty">No match</div>');
+      mark(q ? 0 : -1);
     };
     list.onclick = (e) => {
       const it = e.target.closest(".picker-item");
@@ -452,19 +488,21 @@
         say("Finding your location…");
         window.HERE.locate().then((c) => {
           if (state.locs[0].id === c.id) return say(`${c.name} is your nearest city`);
-          const live = state.timeMin == null && isToday();
-          state.locs = window.HERE.put(state.locs, c, state.guessed);
-          if (live) state.date = today();
-          saveLocs();
           closePicker();
-          update();
+          changePlaces(() => (state.locs = window.HERE.put(state.locs, c, state.guessed)));
         }, (err) => say(err.message));
         return;
       }
-      state.locs.push(byId[it.dataset.id]);
-      saveLocs();
       closePicker();
-      update();
+      changePlaces(() => state.locs.push(byId[it.dataset.id]));
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "ArrowDown") mark(row + 1);
+      else if (e.key === "ArrowUp") mark(row - 1);
+      else if (e.key === "Enter" && !e.isComposing) list.children[row]?.click();
+      else return;
+      e.preventDefault();
+      poke();
     };
     input.oninput = () => {
       draw();
@@ -721,16 +759,8 @@
   /* ---------- init ---------- */
   function init() {
     loadLocs();
-    const dp = params.get("date");
-    if (dp && /^\d{4}-\d{2}-\d{2}$/.test(dp)) {
-      const [y, m, d] = dp.split("-").map(Number);
-      state.date = { y, m, d };
-    } else state.date = today();
-    const tp = params.get("time");
-    if (tp && /^\d{1,2}:\d{2}$/.test(tp)) {
-      const [h, mm] = tp.split(":").map(Number);
-      state.timeMin = h * 60 + mm;
-    }
+    state.date = S.linkDate(params.get("date")) || today();
+    state.timeMin = S.linkTime(params.get("time"));
     const mode = params.get("mode");
     setInteractive(mode === "interactive", mode === "interactive");
 
@@ -762,12 +792,20 @@
       if (state.interactive && !state.pinned) setInteractive(true);
     });
     document.addEventListener("click", closePicker);
+    // A button pressed with the mouse gives the keyboard back, so that Space pins as usual
+    window.addEventListener("click", (e) => e.detail && e.target.closest("button")?.blur());
     window.addEventListener("keydown", (e) => {
+      // Shortcuts of the browser's own, such as Cmd+Right. Some keyboards need Alt to type [ and ]
+      const typed = e.altKey && (e.key === "[" || e.key === "]");
+      if (e.metaKey || ((e.ctrlKey || e.altKey) && !typed)) return;
+      // Space presses the button the keyboard is on
+      if (e.key === " " && e.target.tagName === "BUTTON") return;
       // In the picker's search field only Esc is ours; every other key types
       if (e.target.tagName === "INPUT" && e.target.type !== "range" && e.key !== "Escape") return;
       // Keys that change the date or time also bring up the controls and reset the idle timer.
       if (["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "[", "]", "t", "T"].includes(e.key)) poke();
       if (e.key === " ") {
+        if (e.defaultPrevented) return;
         e.preventDefault();
         setInteractive(!state.pinned, !state.pinned);
       } else if (e.key === "ArrowRight") stepDrum("d", 1);
@@ -782,19 +820,12 @@
         setInteractive(false, false);
       }
     });
-    // At live time, redraw on each minute boundary, in step with the menu bar clock
-    // At midnight a page showing today rolls over to the new day
-    let lastToday = JSON.stringify(today());
-    const tick = () => {
-      const now = JSON.stringify(today());
-      if (state.timeMin == null) {
-        if (JSON.stringify(state.date) === lastToday && now !== lastToday) state.date = today();
-        update();
-      }
-      lastToday = now;
-      setTimeout(tick, 60000 - (Date.now() % 60000) + 30);
-    };
-    setTimeout(tick, 60000 - (Date.now() % 60000) + 30);
+    S.eachMinute(today, (was) => {
+      if (state.timeMin != null) return;
+      // At midnight a page showing today rolls over to the new day
+      if (JSON.stringify(state.date) === was) state.date = today();
+      update();
+    });
     update();
   }
 
@@ -811,6 +842,7 @@
 
   window.App = {
     scale: 1,
+    followPlace() {}, // the page turns its globe back to the main place here
     box,
     textRects,
     inRects,

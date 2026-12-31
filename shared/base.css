@@ -235,6 +235,12 @@ body:not(.is-interactive) .only-interactive {
   cursor: pointer;
   transition: background 0.2s;
 }
+.loc-chip:focus-visible,
+.loc-x:focus-visible,
+.loc-add:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 1px;
+}
 .loc-chip:hover {
   background: rgba(255, 255, 255, 0.16);
 }
@@ -320,7 +326,8 @@ body:not(.is-interactive) .only-interactive {
 .picker-here > span:first-child {
   color: #ffd28a;
 }
-.picker-item:hover {
+.picker-item:hover,
+.picker-item.is-active {
   background: rgba(255, 255, 255, 0.12);
 }
 .picker-country {

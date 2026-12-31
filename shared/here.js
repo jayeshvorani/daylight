@@ -12,7 +12,7 @@ window.HERE = (() => {
     london: `Europe/Belfast Europe/Guernsey Europe/Jersey Europe/London GB GB-Eire`,
     edinburgh: `Atlantic/Faeroe Atlantic/Faroe`,
     dublin: `Eire Europe/Dublin Europe/Isle_of_Man`,
-    reykjavik: `America/Danmarkshavn Atlantic/Reykjavik`,
+    reykjavik: `America/Danmarkshavn Atlantic/Reykjavik Iceland`,
     lisbon: `Africa/Banjul Africa/Dakar Africa/Nouakchott Atlantic/Azores Atlantic/Canary
       Atlantic/Cape_Verde Atlantic/Madeira Europe/Lisbon Portugal WET`,
     madrid: `Africa/Ceuta Europe/Gibraltar Europe/Madrid`,
@@ -42,8 +42,8 @@ window.HERE = (() => {
       Africa/Conakry Africa/Douala Africa/Freetown Africa/Kinshasa Africa/Lagos
       Africa/Libreville Africa/Lome Africa/Luanda Africa/Malabo Africa/Monrovia Africa/Ndjamena
       Africa/Niamey Africa/Ouagadougou Africa/Porto-Novo Africa/Sao_Tome Africa/Timbuktu
-      Atlantic/St_Helena Iceland`,
-    nairobi: `Africa/Addis_Ababa Africa/Asmera Africa/Bujumbura Africa/Dar_es_Salaam Africa/Juba
+      Atlantic/St_Helena`,
+    nairobi: `Africa/Addis_Ababa Africa/Bujumbura Africa/Dar_es_Salaam Africa/Juba
       Africa/Kampala Africa/Kigali Africa/Mogadishu Africa/Nairobi Indian/Antananarivo
       Indian/Comoro Indian/Mauritius Indian/Mayotte Indian/Reunion`,
     johannesburg: `Africa/Blantyre Africa/Gaborone Africa/Harare Africa/Johannesburg Africa/Lubumbashi
@@ -52,7 +52,7 @@ window.HERE = (() => {
     casablanca: `Africa/Algiers Africa/Casablanca Africa/El_Aaiun`,
     dubai: `Asia/Baku Asia/Dubai Asia/Muscat Asia/Tbilisi Asia/Tehran Asia/Yerevan Europe/Astrakhan
       Indian/Mahe Iran`,
-    riyadh: `Africa/Asmara Africa/Djibouti Asia/Aden Asia/Baghdad Asia/Bahrain Asia/Kuwait Asia/Qatar
+    riyadh: `Africa/Asmara Africa/Asmera Africa/Djibouti Asia/Aden Asia/Baghdad Asia/Bahrain Asia/Kuwait Asia/Qatar
       Asia/Riyadh`,
     telaviv: `Asia/Amman Asia/Beirut Asia/Damascus Asia/Famagusta Asia/Gaza Asia/Hebron Asia/Jerusalem
       Asia/Nicosia Asia/Tel_Aviv Europe/Nicosia Israel`,

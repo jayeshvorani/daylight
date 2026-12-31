@@ -75,6 +75,23 @@
   function altitude(ms, lat, lon) {
     return position(ms, lat, lon).alt;
   }
+  /** Adds to a cache that holds at most `most`: the oldest make way. */
+  function keep(cache, key, value, most) {
+    if (cache.size >= most) cache.delete(cache.keys().next().value);
+    cache.set(key, value);
+    return value;
+  }
+  /** The sun's or the Moon's altitude through one day of a clock (see dayClock), every `step`
+      minutes from `from`: what a page draws again and again while only the time changes. */
+  const tracks = new Map();
+  function track(clock, loc, step, { from = 0, moon = false } = {}) {
+    const key = [clock.start, clock.end, loc.lat, loc.lon, step, from, moon].join("|");
+    if (tracks.has(key)) return tracks.get(key);
+    const out = [];
+    for (let m = from; m <= 1440; m += step)
+      out.push(moon ? moonPosition(clock.at(m), loc.lat, loc.lon).alt : altitude(clock.at(m), loc.lat, loc.lon));
+    return keep(tracks, key, out, 60);
+  }
 
   /** The point on Earth where the sun is directly overhead. */
   function subsolar(ms) {
@@ -290,7 +307,12 @@
   }
 
   /** Everything the UI needs for one place on one local calendar date. */
+  const days = new Map();
   function day(loc, y, m, d) {
+    const key = `${loc.id}|${y}-${m}-${d}`;
+    return days.get(key) || keep(days, key, workOutDay(loc, y, m, d), 60);
+  }
+  function workOutDay(loc, y, m, d) {
     const start = localToUtc(loc.tz, y, m, d, 0);
     const next = new Date(Date.UTC(y, m - 1, d + 1));
     const end = localToUtc(
@@ -494,7 +516,44 @@
     return `UTC${sign}${Math.floor(a / 60)}${a % 60 ? ":" + String(a % 60).padStart(2, "0") : ""}`;
   }
 
+  /* ---------- links and the clock ---------- */
+  /** A date in a link, as 2026-12-31, or null if there is no such day from 1900 to 2100. */
+  function linkDate(text) {
+    const [, y, m, d] = (/^(\d{4})-(\d\d)-(\d\d)$/.exec(text) || []).map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d));
+    return y >= 1900 && y <= 2100 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? { y, m, d } : null;
+  }
+  /** A time in a link, as 07:30, in minutes after midnight, or null. */
+  function linkTime(text) {
+    const [, h, m] = (/^(\d{1,2}):(\d\d)$/.exec(text) || []).map(Number);
+    return h < 24 && m < 60 ? h * 60 + m : null;
+  }
+  /** Calls fn just after each minute begins, and as soon as the page is seen again. A sleeping
+      computer stops a page's timers, so the clock is looked at every few seconds.
+      fn gets the day that today() gave last time, as text, to tell a page that showed it. */
+  function eachMinute(today, fn) {
+    const minute = () => Math.floor(Date.now() / 60000);
+    let last = minute(), was = JSON.stringify(today()), timer;
+    const look = () => {
+      clearTimeout(timer);
+      if (minute() !== last) {
+        last = minute();
+        fn(was);
+      }
+      was = JSON.stringify(today());
+      timer = setTimeout(look, Math.min(5000, 60030 - (Date.now() % 60000)));
+    };
+    look();
+    document.addEventListener("visibilitychange", () => document.hidden || look());
+    addEventListener("pageshow", look);
+    addEventListener("focus", look);
+  }
+
   window.Sun = {
+    track,
+    linkDate,
+    linkTime,
+    eachMinute,
     H,
     DAY,
     RAD,
