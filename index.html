@@ -1074,6 +1074,20 @@
           ctx.restore();
         }
 
+        /** The sun's path on midsummer's day, at the solstice nearest the date shown, in that day's
+            own clock time. None in the tropics, where the sun is not at its highest on a solstice. */
+        const summerCache = new Map();
+        function summerPath(loc, date) {
+          if (Math.abs(loc.lat) < 23.44) return null;
+          const d = S.localParts(loc.tz, ringInfo(loc, date).events.find((e) => e.kind === (loc.lat > 0 ? "june" : "december")).t);
+          const key = `${loc.id}|${d.y}-${d.m}-${d.d}`;
+          if (!summerCache.has(key)) {
+            const clock = S.dayClock(loc.tz, d.y, d.m, d.d);
+            const pts = Array.from({ length: 361 }, (_, i) => [i / 360, S.altitude(clock.at(i * 4), loc.lat, loc.lon)]);
+            summerCache.set(key, { pts, top: pts.reduce((a, b) => (b[1] > a[1] ? b : a)) });
+          }
+          return summerCache.get(key);
+        }
         function drawSky(c) {
           const p = c.locs[0];
           const l = L();
@@ -1460,6 +1474,35 @@
             ctx.clip("evenodd");
           };
           clipTileText();
+          // Midsummer's path, faint, to show how low the sun is today. It fades as the two meet,
+          // and breaks around the words in the sky
+          const high = summerPath(p.loc, c.date);
+          const gain = high ? yFor(l, Math.max(...pts.map(([, a]) => a))) - yFor(l, high.top[1]) : 0;
+          if (gain > 8) {
+            ctx.save();
+            const words = [
+              ...eventLabels.map((e) => [e.cx - e.half - 6, e.y - 15, 2 * e.half + 12, 22]),
+              ...(noon ? [[noon.x - noon.nw - 6, noon.y - 15, 2 * noon.nw + 12, 22]] : []),
+              ...moonDrawn.map((m) => [m.l - 5, m.t - 3, m.r - m.l + 10, m.b - m.t + 6]),
+            ];
+            for (const r of words) {
+              ctx.beginPath();
+              ctx.rect(0, 0, W, Hh);
+              ctx.rect(...r);
+              ctx.clip("evenodd");
+            }
+            ctx.strokeStyle = `rgba(255,255,255,${0.3 * Math.min(1, (gain - 8) / 24)})`;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            let on = false;
+            for (const [at, a] of high.pts) {
+              if (a < 0) { on = false; continue; }
+              on ? ctx.lineTo(at * W, yFor(l, a)) : ctx.moveTo(at * W, yFor(l, a));
+              on = true;
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
           for (const above of [false, true]) {
             ctx.setLineDash(above ? [] : [2, 5]);
             ctx.strokeStyle = above
@@ -1547,6 +1590,17 @@
 
           ctx.textAlign = "center";
           ctx.font = `600 11px ${FONT}`;
+          if (gain > 44) { // the name of midsummer's path, just above the top of it, where it is clear
+            const x = high.top[0] * W, y = yFor(l, high.top[1]) - 9, half = ctx.measureText("Midsummer").width / 2;
+            const b = { l: x - half, r: x + half, t: y - 9, b: y + 6 };
+            const near = (q) => q.l < b.r + 8 && q.r > b.l - 8 && q.t < b.b + 4 && q.b > b.t - 4;
+            if (!onFixed(b) && !moonDrawn.some(near) && Math.hypot(sx - x, sy - y) > half + 21 &&
+                Math.hypot(Math.max(b.l - gcx, gcx - b.r, 0), y - gcy) > (GLOBE.ringIn + GLOBE.ringLen + 20) * gs + 62) {
+              ctx.fillStyle = `rgba(255,255,255,${0.6 * Math.min(1, (gain - 44) / 24)})`;
+              ctx.fillText("Midsummer", x, y);
+              skyLabels.push({ text: "Midsummer", ...b });
+            }
+          }
           for (const { x } of eventSpots) {
             ctx.fillStyle = "#fff";
             ctx.beginPath();
