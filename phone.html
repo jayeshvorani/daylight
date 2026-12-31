@@ -1023,7 +1023,7 @@
             ctx.fillRect(sx - w / 2, y, w, 1.3);
           }
 
-          const trace = (above, alpha, alt = path.alt, thick = above ? 1.7 : 1.2) => {
+          const trace = (above, alpha, alt = path.alt, thick = above ? 1.7 : 1.2, dash = above ? [] : [1.5, 4]) => {
             ctx.beginPath();
             let on = false;
             // Past midnight at either end, where the screen is wider than the 24 hours
@@ -1035,7 +1035,7 @@
               on ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
               on = true;
             }
-            ctx.setLineDash(above ? [] : [1.5, 4]);
+            ctx.setLineDash(dash);
             ctx.lineWidth = thick;
             ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
             ctx.stroke();
@@ -1045,9 +1045,9 @@
           sk.x0 = wide ? lerp(sk.startFor(sl, W - sr - SIDE), sk.startFor(sl, W - sr - SIDE - panelW()), o) : lerp(sk.startFor(0, W), sk.startFor(0, W, sk.out), o);
           sk.z = lerp(1, sk.out, o); // the city steps back as a panel opens
           const k = clamp((hy - top) / 200, 0.82, 1);
-          // Midsummer's path, faint, to show how low the sun is today. It fades as the two meet
+          // Midsummer's path, faint and dashed, to show how low the sun is today. It fades as the two meet
           const high = summerPath(p, c.date), gain = high ? yOf(Math.max(...path.alt)) - yOf(Math.max(...high.alt)) : 0;
-          if (gain > 8) trace(true, 0.3 * clamp((gain - 8) / 24, 0, 1), high.alt, 1.2);
+          if (gain > 8) trace(true, 0.42 * clamp((gain - 8) / 24, 0, 1), high.alt, 1.2, [6, 5]);
           trace(false, 0.32);
           trace(true, 0.9);
           // The line marking the time shown

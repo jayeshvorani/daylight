@@ -1474,7 +1474,7 @@
             ctx.clip("evenodd");
           };
           clipTileText();
-          // Midsummer's path, faint, to show how low the sun is today. It fades as the two meet,
+          // Midsummer's path, faint and dashed, to show how low the sun is today. It fades as the two meet,
           // and breaks around the words in the sky
           const high = summerPath(p.loc, c.date);
           const gain = high ? yFor(l, Math.max(...pts.map(([, a]) => a))) - yFor(l, high.top[1]) : 0;
@@ -1491,8 +1491,9 @@
               ctx.rect(...r);
               ctx.clip("evenodd");
             }
-            ctx.strokeStyle = `rgba(255,255,255,${0.3 * Math.min(1, (gain - 8) / 24)})`;
+            ctx.strokeStyle = `rgba(255,255,255,${0.42 * Math.min(1, (gain - 8) / 24)})`;
             ctx.lineWidth = 1.4;
+            ctx.setLineDash([7, 6]);
             ctx.beginPath();
             let on = false;
             for (const [at, a] of high.pts) {
