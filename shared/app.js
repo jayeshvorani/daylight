@@ -309,6 +309,7 @@
   }
 
   function stepDrum(key, dir) {
+    learnt();
     const before = { ...state.date };
     const ok =
       key === "d"
@@ -568,6 +569,7 @@
     lastInput = 0,
     easeRaf = null;
   function travel(minutes) {
+    learnt();
     pending += minutes;
     lastInput = performance.now();
     if (!easeRaf) easeRaf = requestAnimationFrame(easeStep);
@@ -609,10 +611,97 @@
   }
 
   function setTime(minutes) {
+    learnt();
     pending = 0; // drop any scroll still easing in
     state.timeMin =
       minutes == null ? null : Math.max(0, Math.min(1439, minutes));
     update();
+  }
+
+  /* ---------- showing that the date and time can be scrolled ---------- */
+  // As the page opens each drum rolls and comes back in turn, ending with the time, beside a
+  // few words. Any scroll, click or key ends it. Shown on three openings at most, and not
+  // again once the visitor has moved the date or time.
+  const HINT = "sun.hint";
+  let demo = null;
+  function hinted(n) {
+    try {
+      return n == null ? +localStorage.getItem(HINT) || 0 : localStorage.setItem(HINT, n);
+    } catch (e) {
+      return 0;
+    }
+  }
+  function learnt() {
+    if (hinted() < 3) hinted(3);
+  }
+  // Which drum rolls when (ms), and how far
+  const ROLLS = [
+    { key: "d", from: 500, to: 1500, by: 1 },
+    { key: "m", from: 1600, to: 3100, by: 3 }, // three months, so the sun's path visibly moves
+    { key: "y", from: 3200, to: 4200, by: 1 },
+    { key: "t", from: 4300, to: 7300, by: 240 },
+  ];
+  function endDemo() {
+    if (!demo) return;
+    state.date = demo.live ? today() : demo.date;
+    state.timeMin = demo.timeMin;
+    demo = null;
+    document.body.classList.remove("is-showing");
+    for (const drum of drums) drum.wrap.classList.remove("is-shown");
+    compute(); // a scroll that has just begun starts from this moment
+    update();
+  }
+  function startDemo() {
+    if (demo || state.interactive || hinted() >= 3) return;
+    hinted(hinted() + 1);
+    const me = (demo = {
+      date: { ...state.date },
+      timeMin: state.timeMin,
+      live: state.timeMin == null && isToday(),
+    });
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = state.computed.minutes;
+    const way = start < 720 ? 1 : -1; // towards midday: more to see
+    document.body.classList.add("is-showing");
+    let t = 0,
+      last = performance.now(),
+      shown = 0;
+    const step = (now) => {
+      if (demo !== me) return;
+      t += Math.min(50, Math.max(0, now - last));
+      last = now;
+      if (t >= 7800) return endDemo();
+      requestAnimationFrame(step);
+      if (calm) return;
+      const roll = ROLLS.find((r) => t >= r.from && t < r.to);
+      for (const drum of drums)
+        drum.wrap.classList.toggle("is-shown", !!roll && drum.def.key === roll.key);
+      // Out and back within the roll's time, resting a moment at the far end
+      const f = roll ? Math.sin((Math.PI * (t - roll.from)) / (roll.to - roll.from)) : 0;
+      if (roll && roll.key === "t") {
+        state.timeMin = start + way * roll.by * f * f;
+        update();
+        return;
+      }
+      if (state.timeMin !== me.timeMin) {
+        state.timeMin = me.timeMin;
+        update();
+      }
+      const k = roll ? Math.min(roll.by, Math.floor(f * (roll.by + 0.5))) : 0;
+      const id = k ? roll.key + k : "";
+      if (id === (shown || "")) return;
+      const was = state.date;
+      state.date = me.date;
+      if (k) shiftDate(...{ d: [k], m: [0, k], y: [0, 0, k] }[roll.key]);
+      const dir = k && (!shown || k > +shown.slice(1)) ? 1 : -1;
+      for (const drum of drums)
+        if (was[drum.def.key] !== undefined && was[drum.def.key] !== state.date[drum.def.key])
+          drum.anim += dir;
+      shown = id;
+      animateDrums();
+      update();
+    };
+    requestAnimationFrame(step);
   }
 
   function refreshControls(c) {
@@ -644,6 +733,18 @@
     }
     const mode = params.get("mode");
     setInteractive(mode === "interactive", mode === "interactive");
+
+    // First in line for every input, so the page is back at its own time before the input acts
+    const early = setTimeout(startDemo, 1200);
+    for (const type of ["wheel", "pointerdown", "keydown"])
+      window.addEventListener(
+        type,
+        () => {
+          clearTimeout(early);
+          endDemo();
+        },
+        { capture: true, passive: true },
+      );
 
     // Scrolling anywhere moves through time; over a drum it jumps by that drum's unit.
     window.addEventListener(

@@ -199,6 +199,17 @@ body:not(.is-interactive) .only-interactive {
   color: var(--ink);
   font-weight: 400;
 }
+/* The drum the opening demo is rolling */
+.odo-label,
+.odo-window::before {
+  transition: color 0.25s, border-color 0.25s;
+}
+.odo-drum.is-shown .odo-label {
+  color: #ffd28a;
+}
+.odo-drum.is-shown .odo-window::before {
+  border-color: #ffd28a;
+}
 .odo-sub {
   font-size: 13px;
   color: var(--ink-2);

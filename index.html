@@ -10,10 +10,10 @@
       if (matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600 && !/[?&]desktop\b/.test(location.search))
         location.replace("phone.html" + location.search + location.hash);
     </script>
-    <link rel="icon" href="shared/icon.png?v=79" sizes="96x96" type="image/png" />
-    <link rel="icon" href="shared/icon.svg?v=79" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="shared/icon-180.png?v=79" />
-    <link rel="stylesheet" href="shared/base.css?v=79" />
+    <link rel="icon" href="shared/icon.png?v=80" sizes="96x96" type="image/png" />
+    <link rel="icon" href="shared/icon.svg?v=80" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="shared/icon-180.png?v=80" />
+    <link rel="stylesheet" href="shared/base.css?v=80" />
     <style>
       #sky {
         position: fixed;
@@ -284,6 +284,42 @@
         margin-left: 2px;
         padding-left: 12px;
       }
+      /* The opening demo's few words, in the clear space under the drums, at the panel's width */
+      .show-how {
+        position: absolute;
+        left: -1px;
+        right: -1px;
+        top: calc(100% + 14px);
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        border-radius: 20px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(7, 10, 24, 0.78);
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.45s;
+      }
+      .is-showing .show-how {
+        opacity: 1;
+      }
+      .show-how svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: #ffd28a;
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .is-showing .travel {
+        visibility: hidden;
+      }
       /* On the row with Now, at its right end: clear of the drum headings at every panel width. */
       .panel-date .odo-foot .close {
         margin-left: auto;
@@ -340,7 +376,7 @@
       .mockbar {
         transition: opacity 0.6s var(--ease);
       }
-      body:not(.is-interactive) .panel-date,
+      body:not(.is-interactive):not(.is-showing) .panel-date,
       body:not(.is-interactive) .globe-key .kp {
         background-color: transparent;
         border-color: transparent;
@@ -348,7 +384,7 @@
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
       }
-      body:not(.is-interactive) .panel-date .odo-row,
+      body:not(.is-interactive):not(.is-showing) .panel-date .odo-row,
       body:not(.is-interactive) .panel-date .odo-sub,
       body:not(.is-interactive) .globe-key .kp,
       body:not(.is-interactive) .mockbar {
@@ -418,6 +454,9 @@
           width: 404px;
           padding: 14px 18px;
         }
+        .show-how {
+          font-size: 14px;
+        }
         .panel-date .odo {
           --odo-size: 36px;
         }
@@ -452,6 +491,9 @@
       @media (max-width: 1340px) {
         .panel-date {
           width: 372px;
+        }
+        .show-how {
+          font-size: 13px;
         }
         .panel-date .odo {
           --odo-size: 32px;
@@ -508,6 +550,7 @@
     <div class="panel-date glass">
       <button class="close" id="close" title="Back to now (Esc)">×</button>
       <div id="drums"></div>
+      <div class="show-how" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5" /></svg>Scroll on the day, month, year or time to change it</div>
     </div>
     <div class="panel-stats glass">
       <div id="statsInt" style="display: contents"></div>
@@ -523,13 +566,13 @@
       >
     </div>
 
-    <script src="shared/cities.js?v=79"></script>
-    <script src="shared/here.js?v=79"></script>
-    <script src="shared/world.js?v=79"></script>
-    <script src="shared/sun.js?v=79"></script>
-    <script src="shared/sky.js?v=79"></script>
-    <script src="shared/app.js?v=79"></script>
-    <script src="shared/skylines.js?v=79"></script>
+    <script src="shared/cities.js?v=80"></script>
+    <script src="shared/here.js?v=80"></script>
+    <script src="shared/world.js?v=80"></script>
+    <script src="shared/sun.js?v=80"></script>
+    <script src="shared/sky.js?v=80"></script>
+    <script src="shared/app.js?v=80"></script>
+    <script src="shared/skylines.js?v=80"></script>
     <script>
       (() => {
         const S = Sun,
