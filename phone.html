@@ -324,14 +324,15 @@
       </div>
     </div>
 
-    <script src="shared/cities.js?v=87"></script>
-    <script src="shared/here.js?v=87"></script>
-    <script src="shared/world.js?v=87"></script>
-    <script src="shared/sun.js?v=87"></script>
-    <script src="shared/sky.js?v=87"></script>
-    <script src="shared/skylines.js?v=87"></script>
-    <script src="shared/year.js?v=87"></script>
-    <script src="shared/globe.js?v=87"></script>
+    <script src="shared/cities.js?v=88"></script>
+    <script src="shared/here.js?v=88"></script>
+    <script src="shared/world.js?v=88"></script>
+    <script src="shared/sun.js?v=88"></script>
+    <script src="shared/sky.js?v=88"></script>
+    <script src="shared/skylines.js?v=88"></script>
+    <script src="shared/year.js?v=88"></script>
+    <script src="shared/globe.js?v=88"></script>
+    <script src="shared/update.js?v=88"></script>
     <script>
       (() => {
         const S = Sun, K = Sky, RAD = Math.PI / 180;
@@ -1524,6 +1525,9 @@
           if (JSON.stringify(state.date) === was) state.date = today();
           update();
         });
+        // A tab left open brings itself up to date, but only while nobody is using it
+        const resting = () => !open && !held.size && !demo && isNow() && !globe.turned && !$("search").classList.contains("on");
+        window.Update?.watch(resting, () => state.locs.map((l) => l.id));
       })();
     </script>
   </body>
