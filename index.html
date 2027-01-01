@@ -24,7 +24,7 @@
     <link rel="icon" href="shared/icon.png?v=81" sizes="96x96" type="image/png" />
     <link rel="icon" href="shared/icon.svg?v=81" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="shared/icon-180.png?v=81" />
-    <link rel="stylesheet" href="shared/base.css?v=85" />
+    <link rel="stylesheet" href="shared/base.css?v=86" />
     <style>
       #sky {
         position: fixed;
@@ -303,17 +303,19 @@
         top: 50%;
         translate: -50% -50%;
         z-index: 20;
-        height: 60px;
-        padding: 0 30px 0 24px;
+        padding: 14px 22px 14px 18px;
         display: flex;
         align-items: center;
-        gap: 12px;
-        border-radius: 30px;
-        border: 1px solid rgba(255, 255, 255, 0.28);
-        background: rgba(7, 10, 24, 0.86);
-        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
-        font-size: 20px;
-        font-weight: 600;
+        gap: 16px;
+        border-radius: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(10, 16, 38, 0.5);
+        -webkit-backdrop-filter: blur(26px) saturate(140%);
+        backdrop-filter: blur(26px) saturate(140%);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+        font-size: 13px;
+        line-height: 1.35;
+        color: rgba(255, 255, 255, 0.78);
         white-space: nowrap;
         pointer-events: none;
         opacity: 0;
@@ -335,14 +337,24 @@
         13%, 29% { transform: translateX(7px); }
         35% { transform: translateX(-3px); }
       }
+      .show-how b {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 16px;
+        font-weight: 600;
+        color: #fff;
+      }
       .show-how svg {
-        width: 24px;
-        height: 24px;
+        width: 20px;
+        height: 30px;
         fill: none;
-        stroke: #ffd28a;
-        stroke-width: 2.2;
+        stroke: #fff;
+        stroke-width: 1.6;
         stroke-linecap: round;
-        stroke-linejoin: round;
+      }
+      .show-how svg path {
+        stroke: #ffd28a;
+        stroke-width: 2.4;
       }
       .is-showing .travel {
         visibility: hidden;
@@ -577,7 +589,10 @@
       <div class="wide"><div id="locs"></div></div>
     </div>
     <div class="tl-hit" id="tlhit"></div>
-    <div class="show-how" role="status"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5" /></svg>Scroll on the day, month, year or time to change it</div>
+    <div class="show-how" role="status">
+      <svg aria-hidden="true" viewBox="0 0 24 36"><rect x="1" y="1" width="22" height="34" rx="11" /><path d="M12 8v7" /></svg>
+      <span><b>Move through time</b>Scroll on the day, month, year or time</span>
+    </div>
 
     <div class="mockbar">
       <span class="hint"
@@ -587,15 +602,15 @@
       >
     </div>
 
-    <script src="shared/cities.js?v=85"></script>
-    <script src="shared/here.js?v=85"></script>
-    <script src="shared/world.js?v=85"></script>
-    <script src="shared/sun.js?v=85"></script>
-    <script src="shared/sky.js?v=85"></script>
-    <script src="shared/app.js?v=85"></script>
-    <script src="shared/skylines.js?v=85"></script>
-    <script src="shared/year.js?v=85"></script>
-    <script src="shared/globe.js?v=85"></script>
+    <script src="shared/cities.js?v=86"></script>
+    <script src="shared/here.js?v=86"></script>
+    <script src="shared/world.js?v=86"></script>
+    <script src="shared/sun.js?v=86"></script>
+    <script src="shared/sky.js?v=86"></script>
+    <script src="shared/app.js?v=86"></script>
+    <script src="shared/skylines.js?v=86"></script>
+    <script src="shared/year.js?v=86"></script>
+    <script src="shared/globe.js?v=86"></script>
     <script>
       (() => {
         const S = Sun,
