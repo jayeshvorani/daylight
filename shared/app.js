@@ -657,8 +657,8 @@
   }
 
   /* ---------- showing that the date and time can be scrolled ---------- */
-  // As the page opens each drum rolls and comes back in turn, ending with the time, beside a
-  // few words. Any scroll, click or key ends it. Shown on three openings at most, and not
+  // As the page opens each drum rolls and comes back in turn, ending with the time, and a few
+  // words show in the middle of the screen (is-telling) for the first seconds. Any scroll, click or key ends it. Shown on three openings at most, and not
   // again once the visitor has moved the date or time.
   const HINT = "sun.hint";
   let demo = null;
@@ -684,7 +684,7 @@
     state.date = demo.live ? today() : demo.date;
     state.timeMin = demo.timeMin;
     demo = null;
-    document.body.classList.remove("is-showing");
+    document.body.classList.remove("is-showing", "is-telling");
     for (const drum of drums) drum.wrap.classList.remove("is-shown");
     compute(); // a scroll that has just begun starts from this moment
     update();
@@ -700,7 +700,7 @@
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const start = state.computed.minutes;
     const way = start < 720 ? 1 : -1; // towards midday: more to see
-    document.body.classList.add("is-showing");
+    document.body.classList.add("is-showing", "is-telling");
     let t = 0,
       last = performance.now(),
       shown = 0;
@@ -710,6 +710,7 @@
       last = now;
       if (t >= 7800) return endDemo();
       requestAnimationFrame(step);
+      if (t >= 5500) document.body.classList.remove("is-telling");
       if (calm) return;
       const roll = ROLLS.find((r) => t >= r.from && t < r.to);
       for (const drum of drums)
