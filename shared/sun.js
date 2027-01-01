@@ -515,6 +515,41 @@
     const a = Math.abs(off);
     return `UTC${sign}${Math.floor(a / 60)}${a % 60 ? ":" + String(a % 60).padStart(2, "0") : ""}`;
   }
+  /** The clock change nearest a local date, in words, such as "Clocks went forward 28 Mar", or ""
+      with none within `near` days. It says why every sun time and path has moved by an hour.
+      The date is the one the clock showed as it was changed. */
+  const notes = new Map();
+  function clockNote(tz, { y, m, d }, near) {
+    const key = `${tz}|${y}-${m}-${d}|${near}`;
+    if (notes.has(key)) return notes.get(key);
+    const day0 = Date.UTC(y, m - 1, d),
+      noon = (n) => day0 + (n + 0.5) * DAY,
+      off = new Map(),
+      at = (n) => off.get(n) ?? off.set(n, tzOffset(tz, noon(n))).get(n);
+    let best = null;
+    for (let n = -near - 1; n <= near + 1; n++) {
+      const was = at(n - 1);
+      if (at(n) === was) continue;
+      let lo = noon(n - 1),
+        hi = noon(n);
+      while (hi - lo > 1000) {
+        const mid = (lo + hi) / 2;
+        if (tzOffset(tz, mid) === was) lo = mid;
+        else hi = mid;
+      }
+      const on = new Date(Math.round(hi / 60000) * 60000 + was * 60000),
+        away = Math.floor((on - day0) / DAY);
+      if (Math.abs(away) <= near && !(best && Math.abs(best.away) <= Math.abs(away)))
+        best = { away, on, forward: at(n) > was };
+    }
+    const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+    const text = best
+      ? `Clocks ${best.away < 0 ? "went" : "go"} ${best.forward ? "forward" : "back"} ${best.on.getUTCDate()} ${MON[best.on.getUTCMonth()]}`
+      : "";
+    if (notes.size > 400) notes.clear();
+    notes.set(key, text);
+    return text;
+  }
 
   /* ---------- links and the clock ---------- */
   /** A date in a link, as 2026-12-31, or null if there is no such day from 1900 to 2100. */
@@ -577,5 +612,6 @@
     roundMin,
     duration,
     tzLabel,
+    clockNote,
   };
 })();

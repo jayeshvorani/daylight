@@ -24,7 +24,7 @@
     <link rel="icon" href="shared/icon.png?v=81" sizes="96x96" type="image/png" />
     <link rel="icon" href="shared/icon.svg?v=81" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="shared/icon-180.png?v=81" />
-    <link rel="stylesheet" href="shared/base.css?v=88" />
+    <link rel="stylesheet" href="shared/base.css?v=89" />
     <style>
       #sky {
         position: fixed;
@@ -71,6 +71,11 @@
         font-size: 12px;
         font-weight: 600;
         letter-spacing: 0.06em;
+      }
+      /* The clocks have just changed, or are about to */
+      .head .change {
+        font-size: 13px;
+        color: #ffd28a;
       }
       .head .clock {
         font-size: 100px;
@@ -568,7 +573,7 @@
 
     <div class="head" id="head">
       <div class="where">
-        <span class="city" id="city"></span><span class="tz" id="tz"></span>
+        <span class="city" id="city"></span><span class="tz" id="tz"></span><span class="change" id="change"></span>
       </div>
       <div class="clock" id="clock"></div>
       <div class="phase" id="phase"></div>
@@ -602,16 +607,16 @@
       >
     </div>
 
-    <script src="shared/cities.js?v=88"></script>
-    <script src="shared/here.js?v=88"></script>
-    <script src="shared/world.js?v=88"></script>
-    <script src="shared/sun.js?v=88"></script>
-    <script src="shared/sky.js?v=88"></script>
-    <script src="shared/app.js?v=88"></script>
-    <script src="shared/skylines.js?v=88"></script>
-    <script src="shared/year.js?v=88"></script>
-    <script src="shared/globe.js?v=88"></script>
-    <script src="shared/update.js?v=88"></script>
+    <script src="shared/cities.js?v=89"></script>
+    <script src="shared/here.js?v=89"></script>
+    <script src="shared/world.js?v=89"></script>
+    <script src="shared/sun.js?v=89"></script>
+    <script src="shared/sky.js?v=89"></script>
+    <script src="shared/app.js?v=89"></script>
+    <script src="shared/skylines.js?v=89"></script>
+    <script src="shared/year.js?v=89"></script>
+    <script src="shared/globe.js?v=89"></script>
+    <script src="shared/update.js?v=89"></script>
     <script>
       (() => {
         const S = Sun,
@@ -1741,6 +1746,8 @@
             d = p.day;
           $("city").textContent = p.loc.name;
           $("tz").textContent = S.tzLabel(tz, c.instant);
+          // A month either side on another day, so that a step of a month over the change shows it
+          $("change").textContent = S.clockNote(tz, c.date, c.today ? 7 : 31);
           $("clock").textContent = S.hm(tz, c.instant);
           put($("phase"),
             `${phaseOf(p.alt)} <small>· ${Math.abs(p.alt) < 0.5 ? "sun on the horizon" : `sun ${Math.abs(p.alt).toFixed(0)}° ${p.alt >= 0 ? "above" : "below"} the horizon`}</small>`);

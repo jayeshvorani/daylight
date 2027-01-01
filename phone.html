@@ -83,6 +83,8 @@
       }
       #where { font-size: 17px; font-weight: 600; line-height: 22px; white-space: nowrap; }
       #where small { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; margin-left: 7px; color: var(--ink-2); }
+      /* The clocks have just changed, or are about to: two short lines beside the time */
+      #where em { position: absolute; right: 0; top: 69px; max-width: 104px; font-size: 12.5px; line-height: 16px; font-style: normal; font-weight: 600; white-space: normal; text-wrap: balance; text-align: right; color: #ffd28a; transform: translateY(calc(-33px * var(--o))); }
       #clock {
         position: absolute;
         top: 24px;
@@ -242,6 +244,7 @@
       /* A phone held sideways: buttons down the right edge, panels in from the right */
       .wide #head { left: calc(var(--sl) + 20px); right: auto; top: calc(var(--st) + 2px); }
       .wide #clock { top: 21px; left: -2px; font-size: 52px; line-height: 52px; transform: none; }
+      .wide #where em { left: 0; right: auto; top: 114px; width: max-content; max-width: none; text-align: left; transform: none; } /* under the time and date */
       .wide #date { top: 75px; font-size: 14px; transform: none; }
       .wide #phase { top: 94px; font-size: 14px; opacity: 1; }
       .wide #now { top: calc(var(--st) + 27px); }
@@ -324,15 +327,15 @@
       </div>
     </div>
 
-    <script src="shared/cities.js?v=88"></script>
-    <script src="shared/here.js?v=88"></script>
-    <script src="shared/world.js?v=88"></script>
-    <script src="shared/sun.js?v=88"></script>
-    <script src="shared/sky.js?v=88"></script>
-    <script src="shared/skylines.js?v=88"></script>
-    <script src="shared/year.js?v=88"></script>
-    <script src="shared/globe.js?v=88"></script>
-    <script src="shared/update.js?v=88"></script>
+    <script src="shared/cities.js?v=89"></script>
+    <script src="shared/here.js?v=89"></script>
+    <script src="shared/world.js?v=89"></script>
+    <script src="shared/sun.js?v=89"></script>
+    <script src="shared/sky.js?v=89"></script>
+    <script src="shared/skylines.js?v=89"></script>
+    <script src="shared/year.js?v=89"></script>
+    <script src="shared/globe.js?v=89"></script>
+    <script src="shared/update.js?v=89"></script>
     <script>
       (() => {
         const S = Sun, K = Sky, RAD = Math.PI / 180;
@@ -755,11 +758,14 @@
         let rows = 0; // rows of facts in the sky, set in resize()
         const factsH = (n) => (n ? 62 * n + 12 * (n - 1) + 14 : 0);
         const headH = () => (rows ? 182 + factsH(rows) : 172); // the words at the top, every panel closed
+        /** The clock change near the date shown, if any. A month either side on another day, so that
+            a step of a month over the change shows it. */
+        const clockNote = (c) => S.clockNote(c.locs[0].loc.tz, c.date, c.today ? 7 : 31);
         /** left and span: the part of the width that stands for the 24 hours. */
         function geometry() {
           if (wide) {
             const o = openness(), hy = H - sb - WATER_OPEN;
-            return { o, hy, top: lerp(26, st + 134, o), head: st + 120, strip: hy + 44, left: sl, span: W - sl - sr - SIDE - cur };
+            return { o, hy, top: lerp(26, st + 134, o), head: st + (state.computed && clockNote(state.computed) ? 136 : 120), strip: hy + 44, left: sl, span: W - sl - sr - SIDE - cur };
           }
           const o = openness(), tabTop = H - TAB - sb;
           const hy = tabTop - cur - lerp(WATER, WATER_OPEN, o);
@@ -993,7 +999,8 @@
         let factsShown = "";
         function text() {
           const c = state.computed, p = c.locs[0], tz = p.loc.tz, d = p.day, { y, m, d: dd } = c.date;
-          $("where").innerHTML = `${p.loc.name}<small>${S.tzLabel(tz, c.instant)}</small>`;
+          const note = clockNote(c);
+          $("where").innerHTML = `${p.loc.name}<small>${S.tzLabel(tz, c.instant)}</small>${note && `<em>${note}</em>`}`;
           $("clock").textContent = S.hm(tz, c.instant);
           const a = Math.abs(p.alt);
           $("phase").innerHTML = `${phaseOf(p.alt)} <small>· ${a < 0.5 ? "sun on the horizon" : `sun ${a.toFixed(0)}° ${p.alt >= 0 ? "above" : "below"}${wide ? "" : " the horizon"}`}</small>`;
