@@ -218,10 +218,85 @@
     return TODAY_DAY.get(ck);
   };
   const TODAY_DAY = new Map(); // today's figures, by place and date
-  const SOL_DAY = new Map(); // daylight on solstice dates and today, by place and local date
+  // The solstices' own day lengths, by place and local date
+  const SOL_DAY = new Map();
+
+  /* ---------- how long the day is, against the longest, the shortest, yesterday and today ---------- */
+  const longer = (ms) => (ms > 0 ? "longer" : "shorter");
+  /** One day's length against another's, in words: "4h 19m longer". Day lengths are the true
+      lengths rounded to the minute, so two days under a minute apart never show more than a minute
+      apart: "Under 1m" is then true and cannot clash with the figures on screen. "Same length" only
+      under a second apart with the same figure shown; otherwise the shown figures' difference, to
+      the minute, so that the sum can be followed by eye. */
+  function against(d, other) {
+    const exact = d.daylightExact - other.daylightExact;
+    const shown = d.daylight - other.daylight;
+    return Math.abs(exact) < 1000 && Math.abs(shown) < 60000
+      ? "Same<small>length</small>"
+      : Math.abs(exact) < 60000
+        ? `Under 1m<small>${longer(exact || shown)}</small>`
+        : `${gap(Math.abs(shown))}<small>${longer(shown)}</small>`;
+  }
+  /** The longest and the shortest day nearest a date, and which of them came last, that date
+      included. Null where the year has midnight sun or polar night, and so no single one. */
+  function extremes(loc, date) {
+    const info = yearInfo(loc, date.y);
+    if (info.maxDl >= S.DAY - 60000 || info.minDl <= 60000) return null;
+    const sel = Date.UTC(date.y, date.m - 1, date.d);
+    const sol = {};
+    let last = null;
+    for (const y of [date.y - 1, date.y, date.y + 1]) {
+      for (const e of yearInfo(loc, y).events) {
+        if (e.kind !== "june" && e.kind !== "december") continue;
+        const lp = S.localParts(loc.tz, e.t);
+        const at = Date.UTC(lp.y, lp.m - 1, lp.d);
+        if (at <= sel) last = { kind: e.kind, today: at === sel };
+        const away = Math.abs(at - sel);
+        if (sol[e.kind] && sol[e.kind].away <= away) continue;
+        const ck = `${loc.id}|${lp.y}-${lp.m}-${lp.d}`;
+        if (!SOL_DAY.has(ck)) {
+          const { daylight, daylightExact } = S.day(loc, lp.y, lp.m, lp.d);
+          SOL_DAY.set(ck, { daylight, daylightExact });
+        }
+        sol[e.kind] = { away, ...SOL_DAY.get(ck) };
+      }
+    }
+    const hi = sol.june.daylightExact > sol.december.daylightExact ? "june" : "december";
+    return {
+      longest: sol[hi],
+      shortest: sol[hi === "june" ? "december" : "june"],
+      last: last.kind === hi ? "longest" : "shortest",
+      today: last.today,
+    };
+  }
+  /** The change cell, as title, figure and caption, and the lines under Daylight.
+      Viewing today, the change is the sum since the last longest or shortest day, with yesterday's
+      step under it. Viewing another date it compares that day with today, and the step becomes a
+      rate. Comparisons are words, "longer" or "shorter", never a bare sign. */
+  function lengths(c) {
+    const p = c.locs[0], d = p.day, by = Math.abs(p.delta);
+    const steady = by < 1000, step = S.duration(by, true);
+    const ends = d.polar ? null : extremes(p.loc, c.date);
+    const versus = ends
+      ? [`Longest day: ${S.duration(ends.longest.daylight)}`, `Shortest day: ${S.duration(ends.shortest.daylight)}`]
+      : [];
+    let change;
+    if (!c.today)
+      change = ["Compared to today", against(d, todayDay(p.loc).day),
+        steady ? "Holding steady" : `${p.delta > 0 ? "Growing" : "Shrinking"} ${step} a day`];
+    else if (!ends)
+      change = ["Since yesterday", steady ? "No change" : `${step}<small>${longer(p.delta)}</small>`];
+    else if (ends.today)
+      change = [ends.last === "longest" ? "Longest day" : "Shortest day", "Today",
+        steady ? "Same as yesterday" : `${step} ${longer(p.delta)} than yesterday`];
+    else
+      change = [`Since ${ends.last} day`, against(d, ends[ends.last]),
+        steady ? "Same as yesterday" : `${step} since yesterday`];
+    return { change, versus };
+  }
 
   window.Year = {
     yearInfo, ringInfo, eventName, nextEvent, BANDS, BAND, phaseOf, moonSvg, riseText,
-    polarWhy, bandWhy, noneHtml, pairHtml, gap, dayLen, todayDay, SOL_DAY,
+    polarWhy, bandWhy, noneHtml, pairHtml, dayLen, lengths,
   };
 })();

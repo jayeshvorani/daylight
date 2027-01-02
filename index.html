@@ -24,7 +24,7 @@
     <link rel="icon" href="shared/icon.png?v=81" sizes="96x96" type="image/png" />
     <link rel="icon" href="shared/icon.svg?v=81" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="shared/icon-180.png?v=81" />
-    <link rel="stylesheet" href="shared/base.css?v=89" />
+    <link rel="stylesheet" href="shared/base.css?v=90" />
     <style>
       #sky {
         position: fixed;
@@ -607,16 +607,16 @@
       >
     </div>
 
-    <script src="shared/cities.js?v=89"></script>
-    <script src="shared/here.js?v=89"></script>
-    <script src="shared/world.js?v=89"></script>
-    <script src="shared/sun.js?v=89"></script>
-    <script src="shared/sky.js?v=89"></script>
-    <script src="shared/app.js?v=89"></script>
-    <script src="shared/skylines.js?v=89"></script>
-    <script src="shared/year.js?v=89"></script>
-    <script src="shared/globe.js?v=89"></script>
-    <script src="shared/update.js?v=89"></script>
+    <script src="shared/cities.js?v=90"></script>
+    <script src="shared/here.js?v=90"></script>
+    <script src="shared/world.js?v=90"></script>
+    <script src="shared/sun.js?v=90"></script>
+    <script src="shared/sky.js?v=90"></script>
+    <script src="shared/app.js?v=90"></script>
+    <script src="shared/skylines.js?v=90"></script>
+    <script src="shared/year.js?v=90"></script>
+    <script src="shared/globe.js?v=90"></script>
+    <script src="shared/update.js?v=90"></script>
     <script>
       (() => {
         const S = Sun,
@@ -912,7 +912,7 @@
         /** 0 at night to 1 by day, for marks and text that must show on either sky. */
         const daynessOf = (alt) => Math.max(0, Math.min(1, (alt + 8) / 10));
         const { yearInfo, ringInfo, eventName, nextEvent, BANDS, BAND, phaseOf, moonSvg, riseText,
-          polarWhy, bandWhy, noneHtml, pairHtml, gap, dayLen, todayDay, SOL_DAY } = Year;
+          polarWhy, bandWhy, noneHtml, pairHtml, dayLen, lengths } = Year;
 
         /* =========================================================
      Sky, water, sun and moon (Concept A)
@@ -1761,73 +1761,12 @@
                 ? '<span class="travel">Another time</span>'
                 : ""));
 
-          // The change cell. Viewing today it gives the change since yesterday; viewing another
-          // date it compares that day with today, and the day-to-day change becomes a rate.
-          // Comparisons are words, "longer" or "shorter", never a bare sign.
-          const longer = (ms) => (ms > 0 ? "longer" : "shorter");
-          let change;
-          if (c.today) {
-            change = [
-              "Since yesterday",
-              Math.abs(p.delta) < 1000
-                ? "No change"
-                : `${S.duration(Math.abs(p.delta), true)}<small>${longer(p.delta)}</small>`,
-            ];
-          } else {
-            // Against today. Day lengths are the true lengths rounded to the minute, so two days
-            // under a minute apart never show more than a minute apart: "Under 1m" is then true and
-            // cannot clash with the figures on screen. "Same length" only under a second apart with
-            // the same figure shown; otherwise the shown figures' difference, to the minute.
-            const t = todayDay(p.loc);
-            const exact = d.daylightExact - t.day.daylightExact;
-            const shown = d.daylight - t.day.daylight;
-            const v =
-              Math.abs(exact) < 1000 && Math.abs(shown) < 60000
-                ? "Same<small>length</small>"
-                : Math.abs(exact) < 60000
-                  ? `Under 1m<small>${longer(exact || shown)}</small>`
-                  : `${gap(Math.abs(shown))}<small>${longer(shown)}</small>`;
-            change = [
-              "Compared to today",
-              v,
-              Math.abs(p.delta) < 1000
-                ? "Holding steady"
-                : `${p.delta > 0 ? "Growing" : "Shrinking"} ${S.duration(Math.abs(p.delta), true)} a day`,
-            ];
-          }
+          const { change, versus } = lengths(c);
           const stat = ([k, v, sub]) =>
             `<div class="stat"><div class="eyebrow">${k}</div><div class="v">${v}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
           const why = polarWhy(d);
           const dayWhy = d.polar === "day" ? "Midnight sun" : d.polar === "night" ? "Polar night" : "";
 
-          // Midsummer's and midwinter's own day lengths: the eye compares them with the figure
-          // above, with no sign to misread. Each is the solstice nearest the viewed date, the
-          // winter just gone or the summer to come, so on today's midwinter both figures agree.
-          // Left out where the year has midnight sun or polar night.
-          const info = yearInfo(p.loc, c.date.y);
-          const plateau = info.maxDl >= S.DAY - 60000 || info.minDl <= 60000;
-          let versus = [];
-          if (!plateau && !d.polar) {
-            const sol = {};
-            const sel = Date.UTC(c.date.y, c.date.m - 1, c.date.d);
-            for (const y of [c.date.y - 1, c.date.y, c.date.y + 1]) {
-              for (const e of yearInfo(p.loc, y).events) {
-                if (e.kind !== "june" && e.kind !== "december") continue;
-                const lp = S.localParts(p.loc.tz, e.t);
-                const away = Math.abs(Date.UTC(lp.y, lp.m - 1, lp.d) - sel);
-                if (sol[e.kind] && sol[e.kind].away <= away) continue;
-                const ck = `${p.loc.id}|${lp.y}-${lp.m}-${lp.d}`;
-                if (!SOL_DAY.has(ck)) SOL_DAY.set(ck, S.day(p.loc, lp.y, lp.m, lp.d).daylight);
-                sol[e.kind] = { away, dl: SOL_DAY.get(ck) };
-              }
-            }
-            if (sol.june && sol.december) {
-              const [hi, lo] = sol.june.dl > sol.december.dl ? ["june", "december"] : ["december", "june"];
-              const tropics = Math.abs(p.loc.lat) < 10;
-              const label = (k) => (tropics ? eventName(k, p.loc.lat) : k === hi ? "Midsummer" : "Midwinter");
-              versus = [hi, lo].map((k) => `${label(k)}: ${S.duration(sol[k].dl)}`);
-            }
-          }
           const ev = nextEvent(c);
           const evName = ev ? eventName(ev.kind, p.loc.lat) : "";
           // Counted from today only when viewing today; on another date a count would be from
@@ -1897,6 +1836,7 @@
           ].join(""));
 
           // Key under the globe
+          const info = yearInfo(p.loc, c.date.y);
           const pk = ["<span>Ring: daylight on each day</span>"];
           pk.push('<span><i class="so"></i>Solstice</span><span><i class="eq"></i>Equinox</span>');
           if (info.midnightSun.length)
